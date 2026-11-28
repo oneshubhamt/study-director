@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import {createStoreZip} from '../../../portable/zip.ts';
 import {createProcessingEngine} from '../../../portable/processing.ts';
 
-const run=(file:string)=>vm.runInThisContext(readRuntimeSource(new URL(file,import.meta.url)),{filename:file});
+const run=(file:string)=>{vm.runInThisContext(readRuntimeSource(new URL(file,import.meta.url)),{filename:file});};
 run('../../../source/core/internal.ts');run('../../../source/core/note-export.ts');
 const module=registeredExports(globalThis,'note-export'),descriptor=jsonObject(module);
 assert.equal(descriptor['format'],'study-director.note-export-module');

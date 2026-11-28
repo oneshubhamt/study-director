@@ -16,6 +16,9 @@
     "tests/helpers/verification/processing-contracts.mts",
     "tests/helpers/verification/folder-encryption.mts",
     "tests/helpers/verification/note-export.mts",
-    "tests/helpers/verification/rich-backup-portability-boundary.mts"
+    "tests/helpers/verification/rich-backup-portability-boundary.mts",
+    "tests/helpers/backup-codec-port.mts",
+    "tests/helpers/verification/binary-backup-capacity.mts",
+    "tests/helpers/verification/capacity-profiles.mts"
   ]
 }

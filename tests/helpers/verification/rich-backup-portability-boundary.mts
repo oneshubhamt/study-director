@@ -34,7 +34,7 @@ const jsonByteLength=(value:unknown)=>new TextEncoder().encode(typeof value==='s
 const pendingReviewCodec=testPendingReviewCodec(RecordCodecs,{personalDataCodec});
 const codec=method(BackupCodecs,'createBackupCodec')(freeze({personalDataCodec,pendingReviewCodec,processing:testProcessing,
   appConfig:freeze({appName:'Study Director',attribution:'Study Director'}),limits,dataContract,
-  entityTypes:freeze(Object.keys(defs)),keyedRecord:freeze({create:()=>Object.create(null)}),entities:freeze({entityDefinition,entityIdentity}),
+  entityTypes:freeze(Object.keys(defs)),keyedRecord:freeze({create:():Record<string,unknown>=>Object.create(null) as Record<string,unknown>}),entities:freeze({entityDefinition,entityIdentity}),
   helpers:freeze({boundedInt,jsonByteLength}),
   richText:freeze({assetIds:(value:unknown)=>Array.from(jsonArray(method(rich,'assetIds')(value)),jsonString),assetIdValid:(value:unknown)=>bool(method(rich,'isAssetId')(value)),imageMimeTypeValid:(value:unknown)=>bool(method(rich,'isSupportedImageType')(value))}),
   dailyRecordCodec:freeze({sanitizeCurrentDailyRecord:(value:unknown)=>value,sanitizeCurrentNote:(value:unknown)=>value,isSupportedSavedDate:()=>true}),
