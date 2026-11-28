@@ -156,6 +156,8 @@
     "tests/helpers/session-ownership-claim-regression.mts",
     "tests/helpers/sync-journey-world.mts",
     "tests/helpers/verification/sync-journeys.mts",
-    "tests/helpers/verification/session-handoff-journeys.mts"
+    "tests/helpers/verification/session-handoff-journeys.mts",
+    "tests/helpers/verification/backup-reminder.mts",
+    "tests/helpers/verification/no-backup-location.mts"
   ]
 }
