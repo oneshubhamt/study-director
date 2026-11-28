@@ -22,11 +22,11 @@ function harness(options:HarnessOptions={}){
     diagnostics:freeze({capture:(scope:string,error:unknown,severity:string)=>diagnostics.push(freeze({scope,message:errorMessage(error),severity})),mark:(phase:string,_details:unknown)=>diagnostics.push(freeze({scope:'phase',message:phase,level:'info'}))}),
     lifecycle:freeze({
       settle:async(kind:string,phase?:unknown)=>{events.push(`settle:${kind}`);if(phase)settles.push(phase);if(options.failSettle)throw new Error('settle failed');},
-      quiesce:async <T>(operation:()=>T|Promise<T>)=>{events.push('quiesce:enter');try{return await operation();}finally{events.push('quiesce:exit');}},
+      quiesce:async <T,>(operation:()=>T|Promise<T>)=>{events.push('quiesce:enter');try{return await operation();}finally{events.push('quiesce:exit');}},
       rebuild:async (kind:string)=>{events.push(`rebuild:${kind}`);if(options.failRebuild)throw new Error('rebuild failed');},
       revision:()=>revision
     }),
-    mutation:freeze({run:async <T>(name:string,operation:()=>T|Promise<T>)=>{assert.equal(name,'managed-recovery');assert.equal(activeLock,false);activeLock=true;events.push('mutation:enter');try{options.beforeMutation?.();return await operation();}finally{events.push('mutation:exit');activeLock=false;}}})
+    mutation:freeze({run:async <T,>(name:string,operation:()=>T|Promise<T>)=>{assert.equal(name,'managed-recovery');assert.equal(activeLock,false);activeLock=true;events.push('mutation:enter');try{options.beforeMutation?.();return await operation();}finally{events.push('mutation:exit');activeLock=false;}}})
   }));
   const coordinator={execute:async(spec:unknown)=>{const result=jsonObject(await method(raw,'execute')(spec)),recovery=jsonObject(result['managedRecovery']),present=jsonObject(recovery['present']);return {cancelled:result['cancelled'],managedRecovery:{safety:jsonObject(recovery['safety']),present:{status:present['status'],reason:present['reason']}}};},status:()=>jsonObject(method(raw,'status')())};
   let persisted='original local data';

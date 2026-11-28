@@ -6,7 +6,7 @@ import {required} from '../repository-note-ports.mts';
 import {RUNTIME_DATA_CONTRACT} from '../../../contracts/canonical-identities.mts';
 import {createProcessingEngine} from '../../../portable/processing.ts';
 import {passwordKey,streamEncryptionInfo,transformEncrypted} from '../../../portable/stream-encryption.ts';
-const testProcessing=Object.freeze({...createProcessingEngine(),scope:<T>(operation:()=>T)=>operation()});
+const testProcessing=Object.freeze({...createProcessingEngine(),scope:<T,>(operation:()=>T)=>operation()});
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {testPendingReviewCodec} from '../pending-review-codec.mts';
