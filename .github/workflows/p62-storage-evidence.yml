@@ -112,6 +112,7 @@ on:
       - 'tests/browser/storage/storage-failure-recovery.mjs'
       - 'tests/browser/storage/capacity.mjs'
       - 'tests/browser/backup/restore-session-safety.mjs'
+      - 'portable/zip.ts'
       - 'source/core/record-codecs.ts'
       - 'source/core/backup.ts'
       - 'tests/helpers/verification/backup-capture-notification.mts'

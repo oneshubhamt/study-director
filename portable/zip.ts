@@ -4,7 +4,7 @@ export type ZipEnvironment={textEncoder():TextEncoder;now():Date;makeBlob(parts:
 const freeze=Object.freeze;
   const MAX_ZIP_FILES=65535,MAX_ZIP32_VALUE=0xffffffff;
   let crcTable:Uint32Array|null=null;
-  function getCrcTable(){if(crcTable)return crcTable;const table=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;}crcTable=table;return table;}
+  function getCrcTable(){if(crcTable)return crcTable;const table=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;table[i]=c;}crcTable=table;return table;}
   function dosDateTime(date:Date){const value=date instanceof Date&&!Number.isNaN(date.getTime())?date:new Date(),year=Math.max(1980,Math.min(2107,value.getFullYear()));return freeze({time:((value.getHours()&31)<<11)|((value.getMinutes()&63)<<5)|((Math.floor(value.getSeconds()/2))&31),date:((year-1980)<<9)|(((value.getMonth()+1)&15)<<5)|(value.getDate()&31)});}
   function u16(view:DataView,offset:number,value:number){view.setUint16(offset,value,true);}function u32(view:DataView,offset:number,value:number){view.setUint32(offset,value>>>0,true);}
   function localHeader(nameBytes:Bytes,crc:number,size:number,stamp:ReturnType<typeof dosDateTime>){const bytes=new Uint8Array(30+nameBytes.length),view=new DataView(bytes.buffer);u32(view,0,0x04034b50);u16(view,4,20);u16(view,6,0x0800);u16(view,8,0);u16(view,10,stamp.time);u16(view,12,stamp.date);u32(view,14,crc);u32(view,18,size);u32(view,22,size);u16(view,26,nameBytes.length);u16(view,28,0);bytes.set(nameBytes,30);return bytes;}
