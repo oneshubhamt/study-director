@@ -5,7 +5,7 @@ import {webcrypto} from 'node:crypto';
 import {drainMicrotasks,nextTurn} from '../async-tools.mjs';
 
 import {registeredExports,method} from '../registered-exports.mts';
-import {jsonObject,jsonArray,jsonString} from './read-verification.mts';
+import {jsonObject,jsonArray} from './read-verification.mts';
 import {required} from '../repository-note-ports.mts';
 import {bool,field} from '../repository-safety-ports.mts';
 
@@ -88,7 +88,7 @@ function element(id=''){
   required(lateProgress[0])({phase:'copying',loaded:9,total:10});assert.equal(required(ids.get('attachment-progress')).hidden,true,'late progress must not reopen a cancelled panel');
   store.put=async(_id:string,blob:Blob,options:Options)=>{lateProgress.push(required(options.onProgress));return {size:blob.size,type:blob.type};};
   required(ids.get('attachment-files')).files=[file];required(ids.get('attachment-files')).emit('change');for(let turn=0;turn<30&&bool(jsonObject(method(library,'status')())['busy']);turn++)await nextTurn();
-  assert.equal(coordinator.readEvent('attachments','attachment-operation').lifecycle,'succeeded');
+  assert.equal(jsonObject(method(coordinator,'readEvent')('attachments','attachment-operation'))['lifecycle'],'succeeded');
   const completed=required(ids.get('attachment-status')).textContent;assert.match(completed,/Added 1 attachment/);required(lateProgress[0])({phase:'copying',loaded:1,total:10});required(lateProgress[1])({phase:'copying',loaded:1,total:10});
   assert.equal(required(ids.get('attachment-status')).textContent,completed,'old and terminal callbacks cannot overwrite the new outcome');assert.equal(required(ids.get('attachment-progress')).hidden,true);assert.equal(jsonArray(jsonObject(method(coordinator,'eventStatus')())['toasts']).length,1);
   const pending:{release?:()=>void}={};store.put=async(_id:string,blob:Blob,options:Options)=>{lateProgress.push(required(options.onProgress));await new Promise<void>(resolve=>{pending.release=resolve;});return {size:blob.size,type:blob.type};};
