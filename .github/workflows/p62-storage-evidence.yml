@@ -8,6 +8,12 @@ on:
       - 'tests/helpers/mutation.mts'
       - 'tests/helpers/session-ownership-claim-regression.mts'
       - 'tests/helpers/session-ownership-claim-regression.mjs'
+      - 'tests/helpers/sync-journey-world.mjs'
+      - 'tests/helpers/sync-journey-world.mts'
+      - 'tests/browser/backup/sync-journeys.mjs'
+      - 'tests/browser/backup/session-handoff-journeys.mjs'
+      - 'tests/helpers/verification/sync-journeys.mts'
+      - 'tests/helpers/verification/session-handoff-journeys.mts'
       - 'tests/integration/storage/repository-journals.mjs'
       - 'tests/helpers/verification/repository-journals.mts'
       - 'tests/helpers/repository-harness.mjs'
@@ -294,6 +300,10 @@ jobs:
         run: time node tests/browser/backup/session-plan-sync.mjs
       - name: Cold start Drive recovery
         run: time node tests/browser/backup/cold-start-drive-recovery.mjs
+      - name: Sync journeys (isolated)
+        run: time node tests/browser/backup/sync-journeys.mjs
+      - name: Session handoff journeys (isolated)
+        run: time node tests/browser/backup/session-handoff-journeys.mjs
 
   storage-cost-profile:
     if: github.ref == 'refs/heads/ts-exp'

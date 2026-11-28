@@ -153,6 +153,9 @@
     "tests/helpers/verification/device-backup.mts",
     "tests/helpers/drive-test-ports.mts",
     "tests/helpers/verification/drive-security.mts",
-    "tests/helpers/session-ownership-claim-regression.mts"
+    "tests/helpers/session-ownership-claim-regression.mts",
+    "tests/helpers/sync-journey-world.mts",
+    "tests/helpers/verification/sync-journeys.mts",
+    "tests/helpers/verification/session-handoff-journeys.mts"
   ]
 }
