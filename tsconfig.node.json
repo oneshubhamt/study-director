@@ -168,6 +168,8 @@
     "tests/helpers/verification/session-claim-flush-safety.mts",
     "tests/helpers/verification/attachment-storage-dedup.mts",
     "tests/helpers/verification/worker-behavior.mts",
-    "tests/helpers/verification/worker-client-lifetime.mts"
+    "tests/helpers/verification/worker-client-lifetime.mts",
+    "tests/helpers/rich-text-runtime.mts",
+    "tests/helpers/verification/rich-attachment-api.mts"
   ]
 }

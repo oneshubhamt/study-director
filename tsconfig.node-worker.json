@@ -14,6 +14,8 @@
   "files": [
     "tests/helpers/file-processing.mts",
     "tests/helpers/verification/processing-contracts.mts",
-    "tests/helpers/verification/folder-encryption.mts"
+    "tests/helpers/verification/folder-encryption.mts",
+    "tests/helpers/verification/note-export.mts",
+    "tests/helpers/verification/rich-backup-portability-boundary.mts"
   ]
 }

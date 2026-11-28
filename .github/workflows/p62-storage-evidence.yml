@@ -126,6 +126,12 @@ on:
       - 'tests/helpers/verification/worker-behavior.mts'
       - 'tests/integration/attachments/worker-client-lifetime.mjs'
       - 'tests/helpers/verification/worker-client-lifetime.mts'
+      - 'tests/integration/attachments/rich-attachment-api.mjs'
+      - 'tests/helpers/verification/rich-attachment-api.mts'
+      - 'tests/unit/exports/note-export.mjs'
+      - 'tests/helpers/verification/note-export.mts'
+      - 'tests/integration/backup/rich-backup-portability-boundary.mjs'
+      - 'tests/helpers/verification/rich-backup-portability-boundary.mts'
       - 'tests/integration/backup/import-lifecycle.mjs'
       - 'tests/integration/app/session-claim-flush-safety.mjs'
       - 'tests/helpers/verification/session-claim-flush-safety.mts'
@@ -414,6 +420,9 @@ jobs:
           tests/integration/exports/scratch-gc.mjs
           tests/integration/attachments/worker-behavior.mjs
           tests/integration/attachments/worker-client-lifetime.mjs
+          tests/integration/attachments/rich-attachment-api.mjs
+          tests/unit/exports/note-export.mjs
+          tests/integration/backup/rich-backup-portability-boundary.mjs
           tests/integration/backup/import-lifecycle.mjs
           tests/integration/app/session-claim-flush-safety.mjs
           tests/integration/backup/restore-assets.mjs
