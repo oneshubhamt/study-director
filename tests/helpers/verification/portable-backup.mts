@@ -1,3 +1,4 @@
+import {PRODUCTION_LIMITS} from '../../../contracts/production-limits.mts';
 import {RecordCodecs} from '../current-codec-fixture.mts';
 import {registeredExports,method} from '../registered-exports.mts';
 import {backupCodecPort} from '../backup-codec-port.mts';
@@ -16,7 +17,7 @@ const limits=freeze({
   backupChunkItems:10,backupChunkTargetBytes:65536,backupMaxEntryBytes:65536,backupMaxLineBytes:262144,
   backupMaxCompressedBytes:4*1024*1024,backupMaxFileBytes:16*1024*1024,backupMaxUncompressedBytes:8*1024*1024,
   backupMaxAssetDescriptors:100,richAssetMaxBytes:8*1024*1024,maxBackupChunks:1000,importBytes:4*1024*1024,
-  maxImportRecords:100,maxNotes:100,maxLegacyImportTombstones:100,maxImportReflectionDrafts:100,maxReflectionChars:10000,maxScheduleChars:100000,maxStudentNameChars:100
+  maxImportRecords:100,maxNotes:100,maxLegacyImportTombstones:100,maxImportReflectionDrafts:100,maxReflectionChars:10000,maxScheduleChars:PRODUCTION_LIMITS.maxScheduleChars,maxStudentNameChars:PRODUCTION_LIMITS.maxStudentNameChars
 });
 const dataContract=RUNTIME_DATA_CONTRACT;
 const defs=freeze({
