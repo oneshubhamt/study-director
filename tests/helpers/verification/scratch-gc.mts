@@ -10,7 +10,7 @@ function fixture(files=new Map<string,Blob>(),keep=new Set<string>()){
   let sequence=0,stamp=0,fail=false,readDelay=0,readHook:(()=>void)|null=null;
   const name=(i:number)=>'backup-'+String(i).padStart(8,'0')+'-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const dir={async *entries(){for(const key of files.keys())yield [key,{kind:'file'}] as const;},getFileHandle:async(key:string,{create=false}={})=>{if(create)files.set(key,new Blob(['x']));return {getFile:async()=>files.get(key)};},removeEntry:async(key:string)=>{files.delete(key);}};
-  const locks={request:async<T>(key:string,options:{ifAvailable?:boolean},work:(lock:{key:string}|null)=>T|Promise<T>)=>{if(options.ifAvailable&&locksHeld.has(key))return work(null);return work({key});}};
+  const locks={request:async<T,>(key:string,options:{ifAvailable?:boolean},work:(lock:{key:string}|null)=>T|Promise<T>)=>{if(options.ifAvailable&&locksHeld.has(key))return work(null);return work({key});}};
   const context=vm.createContext({Blob,TextEncoder,AbortController,crypto:webcrypto,setTimeout:(fn:()=>void,ms:number)=>{timers.set(++sequence,{fn,ms});return sequence;},clearTimeout:(id:number)=>timers.delete(id)});
   for(const file of ['internal','operation-lifecycle','exports'])vm.runInContext(readCoreScript(file),context,{filename:coreScriptPath(file)});
   const exportsOwner=registeredExports(context,'exports',Object.freeze({lifecycle:registeredExports(context,'operation-lifecycle')}));
@@ -49,8 +49,8 @@ for(const latency of [0,4999,5000,6000,20000]){
  cases.push('finite scratch cleanup advances with '+latency+'ms retained reads');
 }
 {
- const h=fixture();h.delay(6000);h.files.set(h.name(1),new Blob(['x']));let resume:(()=>void)|undefined;h.onRead(()=>{resume=h.api.suspend();});
- assert.equal((await h.api.collect()).status,'yielded');assert.equal(h.files.size,1,'foreground arrival during a slow proof read forbids deletion');h.onRead(null);assert.ok(resume);resume();await h.api.collect();assert.equal(h.files.size,0);cases.push('slow proof reads still yield to foreground before deletion');
+ const h=fixture();h.delay(6000);h.files.set(h.name(1),new Blob(['x']));const suspension:{release?:()=>void}={};h.onRead(()=>{suspension.release=h.api.suspend();});
+ assert.equal((await h.api.collect()).status,'yielded');assert.equal(h.files.size,1,'foreground arrival during a slow proof read forbids deletion');h.onRead(null);assert.ok(suspension.release);suspension.release();await h.api.collect();assert.equal(h.files.size,0);cases.push('slow proof reads still yield to foreground before deletion');
 }
 {
  const h=fixture(),first=h.name(31),second=h.name(32);h.files.set(first,new Blob(['orphan']));h.files.set(second,new Blob(['pinned-after-first-sweep']));
