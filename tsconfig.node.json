@@ -179,6 +179,8 @@
     "tests/helpers/verification/profiles.mts",
     "tests/helpers/verification/reconciliation.mts",
     "tests/helpers/verification/largefile-behavior.mts",
-    "tests/helpers/verification/repository-retention.mts"
+    "tests/helpers/verification/repository-retention.mts",
+    "tests/helpers/verification/recovery-takeover.mts",
+    "tests/helpers/verification/complete-library.mts"
   ]
 }

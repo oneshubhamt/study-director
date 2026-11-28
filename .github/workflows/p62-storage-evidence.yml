@@ -111,6 +111,10 @@ on:
       - 'tests/browser/exports/exports.mjs'
       - 'tests/browser/storage/storage-failure-recovery.mjs'
       - 'tests/browser/storage/capacity.mjs'
+      - 'tests/browser/backup/recovery-takeover.mjs'
+      - 'tests/helpers/verification/recovery-takeover.mts'
+      - 'tests/browser/backup/complete-library.mjs'
+      - 'tests/helpers/verification/complete-library.mts'
       - 'tests/browser/backup/restore-session-safety.mjs'
       - 'portable/zip.ts'
       - 'source/core/record-codecs.ts'
@@ -389,6 +393,8 @@ jobs:
         run: time node tests/browser/backup/sync-kept-reviews.mjs
       - name: Encrypted backup and worker recovery
         run: time node tests/browser/backup/encryption.mjs
+      - name: Complete library restore and OPFS restart
+        run: time node tests/browser/backup/complete-library.mjs
 
   storage-cost-profile:
     if: github.ref == 'refs/heads/ts-exp'
