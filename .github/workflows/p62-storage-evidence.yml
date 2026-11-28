@@ -118,6 +118,8 @@ on:
       - 'tests/integration/backup/backup-capture-notification.mjs'
       - 'tests/helpers/verification/file-lifetimes.mts'
       - 'tests/integration/backup/file-lifetimes.mjs'
+      - 'tests/helpers/verification/scratch-gc.mts'
+      - 'tests/integration/exports/scratch-gc.mjs'
       - 'tests/integration/backup/current-canonical-roundtrip.mjs'
   workflow_dispatch:
 
@@ -399,4 +401,5 @@ jobs:
           tests/integration/storage/attachment-reference-recovery.mjs
           tests/integration/backup/backup-capture-notification.mjs
           tests/integration/backup/file-lifetimes.mjs
+          tests/integration/exports/scratch-gc.mjs
           tests/integration/backup/restore-assets.mjs
