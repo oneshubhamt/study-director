@@ -52,7 +52,7 @@ hooks.before=async request=>{
   return '';
 };
 export function hold(who:string,match:HeldRequest['match']){
-  let release=()=>{throw new Error('Uninitialized request gate');};const released=new Promise<void>(resolve=>{release=resolve;});
+  let release:()=>void=()=>{throw new Error('Uninitialized request gate');};const released=new Promise<void>(resolve=>{release=resolve;});
   const entry:HeldRequest={who,match,reached:false,released,release:()=>{const index=holds.indexOf(entry);if(index>=0)holds.splice(index,1);release();}};holds.push(entry);return entry;
 }
 export const versionUpload=(request:DriveBrowserRequest)=>request.method==='POST'&&/\.sdcheckpoint/u.test(request.text);

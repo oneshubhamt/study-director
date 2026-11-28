@@ -86,7 +86,7 @@ try{
   assert.equal(await rating(a),4,'the laptop saved its rating');assert.equal(await rating(b),null);
   await setOffline(a,'A',false);const stopRated=await stopsWithin(a,'A',40000);
   await bothSettled([['A',a],['B',b]],'rated offline');
-  await waitFor(async()=>{if(await rating(required(b))===4)return true;await syncNow(b);return false;},{label:'the rating reaches the phone',timeout:90000,interval:3000});
+  await waitFor(async()=>{if(await rating(required(b))===4)return true;await syncNow(required(b));return false;},{label:'the rating reaches the phone',timeout:90000,interval:3000});
   await bothSettled([['A',a],['B',b]],'rated offline');
   assert.equal(await running(b),true,'the phone keeps running');assert.equal(await owner(a),idPhone);
   await noReviews([['A',a],['B',b]],'rated offline');
