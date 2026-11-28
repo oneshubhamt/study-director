@@ -171,6 +171,9 @@
     "tests/helpers/verification/worker-client-lifetime.mts",
     "tests/helpers/rich-text-runtime.mts",
     "tests/helpers/verification/rich-attachment-api.mts",
-    "tests/helpers/verification/cold-start-drive-recovery.mts"
+    "tests/helpers/verification/cold-start-drive-recovery.mts",
+    "tests/helpers/verification/sync-kept-reviews.mts",
+    "tests/helpers/verification/sync-and-profiles.mts",
+    "tests/helpers/verification/encryption.mts"
   ]
 }

@@ -139,6 +139,12 @@ on:
       - 'tests/helpers/rich-text-runtime.mts'
       - 'tests/integration/storage/capacity-profiles.mjs'
       - 'tests/helpers/verification/capacity-profiles.mts'
+      - 'tests/browser/backup/sync-kept-reviews.mjs'
+      - 'tests/helpers/verification/sync-kept-reviews.mts'
+      - 'tests/browser/backup/sync-and-profiles.mjs'
+      - 'tests/helpers/verification/sync-and-profiles.mts'
+      - 'tests/browser/backup/encryption.mjs'
+      - 'tests/helpers/verification/encryption.mts'
       - 'tests/browser/backup/cold-start-drive-recovery.mjs'
       - 'tests/helpers/verification/cold-start-drive-recovery.mts'
       - 'tests/integration/backup/import-lifecycle.mjs'
@@ -346,6 +352,31 @@ jobs:
       - name: Session handoff journeys (isolated)
         if: ${{ !cancelled() && steps.chromium.conclusion == 'success' }}
         run: time node tests/browser/backup/session-handoff-journeys.mjs
+
+  native-sync-profiles:
+    if: github.ref == 'refs/heads/ts-exp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '26.12.1'
+          package-manager-cache: false
+      - run: npm install --global npm@12.2.1
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Locate Chromium
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME"
+          echo "CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
+      - name: Profile isolation and sync
+        run: time node tests/browser/backup/sync-and-profiles.mjs
+      - name: Kept review reconciliation and reopen
+        run: time node tests/browser/backup/sync-kept-reviews.mjs
+      - name: Encrypted backup and worker recovery
+        run: time node tests/browser/backup/encryption.mjs
 
   storage-cost-profile:
     if: github.ref == 'refs/heads/ts-exp'
