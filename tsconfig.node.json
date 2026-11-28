@@ -160,6 +160,8 @@
     "tests/helpers/verification/backup-reminder.mts",
     "tests/helpers/verification/no-backup-location.mts",
     "tests/helpers/verification/ownership-hydration-fail-closed.mts",
-    "tests/helpers/verification/mutation-coordinator.mts"
+    "tests/helpers/verification/mutation-coordinator.mts",
+    "tests/helpers/verification/backup-capture-notification.mts",
+    "tests/helpers/verification/file-lifetimes.mts"
   ]
 }
