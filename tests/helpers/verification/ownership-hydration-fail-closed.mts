@@ -67,7 +67,7 @@ assert.deepEqual(hydrationEvents.slice(0,8),['plan-data','plan-runtime','saved-p
 console.log(JSON.stringify({status:'PASS',suite:'ownership-hydration-fail-closed',hydratingNotWritable:true,failedHydrationFaults:true,leaseReleased:true,startupHostHydration:true,reloadHintMerged:true},null,2));
 
 function admissionHarness({library=async()=>null,restore=async()=>null,plan=async()=>true}:{library?:()=>Promise<unknown>;restore?:()=>Promise<unknown>;plan?:()=>Promise<unknown>}={}){
-  const values=new Map<string,unknown>(),sessions=new Map<string,string>(),events:string[]=[],faults:{message:string;kind:string}[]=[],errors:{scope:string;error:unknown}[];let clock=1000;
+  const values=new Map<string,unknown>(),sessions=new Map<string,string>(),events:string[]=[],faults:{message:string;kind:string}[]=[],errors:{scope:string;error:unknown}[]=[];let clock=1000;
   const activation=method(StartupHost,'createActivation')(freeze({capture:(scope:string,error:unknown)=>errors.push({scope,error})}));
   subscribe(activation,event=>events.push(jsonString(field(event,'kind'))));
   const tab=ownershipPort(freeze({
