@@ -163,6 +163,7 @@
     "tests/helpers/verification/mutation-coordinator.mts",
     "tests/helpers/verification/backup-capture-notification.mts",
     "tests/helpers/verification/file-lifetimes.mts",
-    "tests/helpers/verification/scratch-gc.mts"
+    "tests/helpers/verification/scratch-gc.mts",
+    "tests/helpers/verification/import-lifecycle.mts"
   ]
 }

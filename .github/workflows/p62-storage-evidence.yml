@@ -120,6 +120,8 @@ on:
       - 'tests/integration/backup/file-lifetimes.mjs'
       - 'tests/helpers/verification/scratch-gc.mts'
       - 'tests/integration/exports/scratch-gc.mjs'
+      - 'tests/integration/backup/import-lifecycle.mjs'
+      - 'tests/helpers/verification/import-lifecycle.mts'
       - 'tests/integration/backup/current-canonical-roundtrip.mjs'
   workflow_dispatch:
 
@@ -402,4 +404,5 @@ jobs:
           tests/integration/backup/backup-capture-notification.mjs
           tests/integration/backup/file-lifetimes.mjs
           tests/integration/exports/scratch-gc.mjs
+          tests/integration/backup/import-lifecycle.mjs
           tests/integration/backup/restore-assets.mjs
