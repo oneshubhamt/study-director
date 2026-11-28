@@ -177,6 +177,7 @@
     "tests/helpers/verification/encryption.mts",
     "tests/helpers/verification/managed-recovery.mts",
     "tests/helpers/verification/profiles.mts",
-    "tests/helpers/verification/reconciliation.mts"
+    "tests/helpers/verification/reconciliation.mts",
+    "tests/helpers/verification/largefile-behavior.mts"
   ]
 }

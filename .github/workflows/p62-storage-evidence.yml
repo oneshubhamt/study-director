@@ -151,6 +151,8 @@ on:
       - 'tests/helpers/verification/encryption.mts'
       - 'tests/browser/backup/cold-start-drive-recovery.mjs'
       - 'tests/helpers/verification/cold-start-drive-recovery.mts'
+      - 'tests/integration/storage/largefile-behavior.mjs'
+      - 'tests/helpers/verification/largefile-behavior.mts'
       - 'tests/unit/backup/reconciliation.mjs'
       - 'tests/helpers/verification/reconciliation.mts'
       - 'tests/unit/storage/profiles.mjs'
@@ -474,6 +476,7 @@ jobs:
           tests/integration/storage/capacity-profiles.mjs
           tests/integration/backup/portable-backup.mjs
           tests/unit/backup/managed-recovery.mjs
+          tests/integration/storage/largefile-behavior.mjs
           tests/unit/backup/reconciliation.mjs
           tests/unit/storage/profiles.mjs
           tests/integration/backup/import-lifecycle.mjs
