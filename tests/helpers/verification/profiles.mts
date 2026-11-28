@@ -14,8 +14,8 @@ Reflect.set(context,'globalThis',context);
 for(const file of ['internal','profiles'])vm.runInContext(readCoreScript(file),context,{filename:file});
 const module=registeredExports(context,'profiles');
 function profile(value:unknown):ProfileEntry {
-  const row=jsonObject(value);
-  return {id:jsonString(row['id']),scope:jsonString(row['scope']),name:jsonString(row['name']),email:jsonString(row['email']),folder:jsonString(row['folder']),createdAt:jsonString(row['createdAt']),fresh:bool(row['fresh']),from:row['from']===null?null:jsonString(row['from'])};
+  const row=jsonObject(value),{from:origin}=row;
+  return {id:jsonString(row['id']),scope:jsonString(row['scope']),name:jsonString(row['name']),email:jsonString(row['email']),folder:jsonString(row['folder']),createdAt:jsonString(row['createdAt']),fresh:bool(row['fresh']),from:origin===null?null:jsonString(origin)};
 }
 function createController(input:Readonly<ProfilesInput>){
   const owner=method(module,'createController')(input),call=(name:string,...args:unknown[])=>method(owner,name)(...args);
