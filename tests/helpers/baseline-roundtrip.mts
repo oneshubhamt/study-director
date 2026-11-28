@@ -10,7 +10,15 @@ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'sd-baseline-'));
 const projection=`async function projectBackup(value){return {records:value.records,notes:value.data.notes,active:value.importedActiveSession,personal:value.importedPersonalData,descriptors:value.assetDescriptors,assets:await Promise.all(value.importedAssets.map(async asset=>({id:asset.assetId,bytes:Array.from(new Uint8Array(await asset.blob.arrayBuffer()))}))),checkpoint:value.protectedCheckpointManifest};}`;
 function run(root:string,phase:string,append:string){
  const fixture=path.join(root,'tests/integration/backup/current-canonical-roundtrip.mjs');
- let source=fs.readFileSync(fixture,'utf8').replace(/from\s+(['"])(\.[^'"]+)\1/g,(_match:string,_quote:string,target:string)=>`from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(fixture),target)).href)}`);
+ const entry=fs.readFileSync(fixture,'utf8');
+ const forwarding="// Stable verification entry; the implementation is strictly checked.\nimport '../../helpers/verification/current-canonical-roundtrip.mts';\n";
+ // Historical baseline remains its actual original script. For a converted
+ // revision, import its real strict owner instead of copying or appending
+ // unchecked code to the forwarding entry.
+ const sourceOwner=path.join(root,'tests/helpers/verification/current-canonical-roundtrip.mts');
+ let source=entry===forwarding?
+  `import fs from 'node:fs';\nimport assert from 'node:assert/strict';\nimport {file,parsed,codec,groups,assemble,key} from ${JSON.stringify(pathToFileURL(sourceOwner).href)};\nimport {transformEncrypted} from ${JSON.stringify(pathToFileURL(path.join(root,'portable/stream-encryption.ts')).href)};\n`:
+  entry.replace(/from\s+(['"])(\.[^'"]+)\1/g,(_match:string,_quote:string,target:string)=>`from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(fixture),target)).href)}`);
  source+='\n'+projection+'\n'+append;
  const script=path.join(temp,phase+'.mjs');fs.writeFileSync(script,source);
  const result=captureProcess(process.execPath,[script],{cwd:root,encoding:'utf8',timeout:120000});

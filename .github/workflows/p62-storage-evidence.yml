@@ -106,6 +106,7 @@ on:
       - 'tests/helpers/verification/indexeddb-durability.mts'
       - 'tests/helpers/verification/attachment-archive.mts'
       - 'tests/helpers/baseline-roundtrip.mts'
+      - 'tests/helpers/verification/current-canonical-roundtrip.mts'
       - 'tests/integration/backup/repository-restore.mjs'
       - 'tests/integration/backup/sync-shared-base.mjs'
       - 'tests/browser/exports/exports.mjs'

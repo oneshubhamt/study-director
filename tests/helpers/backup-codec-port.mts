@@ -11,7 +11,7 @@ export function backupCodecPort(owner:unknown){
     const raw=jsonObject(await call('inspectCurrent',file,options));
     const importedAssets=Array.from(jsonArray(raw['importedAssets']),value=>{const item=jsonObject(value);return {assetId:jsonString(item['assetId']),blob:blob(item['blob'])};});
     const manifest=jsonObject(raw['manifest']);
-    return {...raw,formatVersion:raw['formatVersion'],captureAuthority:raw['captureAuthority'],manifest:{...manifest,checkpoint:jsonObject(manifest['checkpoint']),deviceId:manifest['deviceId']},protectedCheckpointManifest:jsonObject(raw['protectedCheckpointManifest']),importedAssets,assetDescriptors:jsonArray(raw['assetDescriptors']).map(jsonObject),records:jsonArray(raw['records']),data:jsonObject(raw['data']),counts:jsonObject(raw['counts']),assetBytes:raw['assetBytes'],uncompressedBytes:raw['uncompressedBytes'],importedReflectionDrafts:raw['importedReflectionDrafts']};
+    return {...raw,formatVersion:raw['formatVersion'],captureAuthority:raw['captureAuthority'],manifest:{...manifest,checkpoint:jsonObject(manifest['checkpoint']),deviceId:manifest['deviceId']},protectedCheckpointManifest:jsonObject(raw['protectedCheckpointManifest']),importedAssets,assetDescriptors:jsonArray(raw['assetDescriptors']).map(jsonObject),records:jsonArray(raw['records']),data:jsonObject(raw['data']),counts:jsonObject(raw['counts']),assetBytes:raw['assetBytes'],uncompressedBytes:raw['uncompressedBytes'],importedReflectionDrafts:raw['importedReflectionDrafts'],importedActiveSession:raw['importedActiveSession'],importedPersonalData:raw['importedPersonalData']};
   };
   return {
     checksumAlgorithm:()=>jsonString(call('checksumAlgorithm')),
