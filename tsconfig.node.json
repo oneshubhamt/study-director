@@ -159,6 +159,7 @@
     "tests/helpers/verification/session-handoff-journeys.mts",
     "tests/helpers/verification/backup-reminder.mts",
     "tests/helpers/verification/no-backup-location.mts",
-    "tests/helpers/verification/ownership-hydration-fail-closed.mts"
+    "tests/helpers/verification/ownership-hydration-fail-closed.mts",
+    "tests/helpers/verification/mutation-coordinator.mts"
   ]
 }
