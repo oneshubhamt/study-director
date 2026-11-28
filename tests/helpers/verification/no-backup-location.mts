@@ -25,7 +25,7 @@ assert.equal(jsonArray(call('list',{hosted:true})).length,0,'no backup location 
 assert.equal(method(background,'noteChange')({urgent:true,reason:'study-day-completed'}),true);await w.tick(30*MINUTE);
 assert.equal(w.published.length,0);cases.push('changes and key moments are noted without any backup');
 await method(background,'flush')('app-hidden');assert.equal(method(background,'waiting')(),false);cases.push('going to the background does nothing');
-const started=w.clock.now();await background.flush('app-update');assert.equal(w.clock.now(),started,'an update-triggered backup flush never waits when there is no location');assert.equal(background.waiting(),false);cases.push('an update backup flush has nothing to wait for');
+const started=w.clock.now();await method(background,'flush')('app-update');assert.equal(w.clock.now(),started,'an update-triggered backup flush never waits when there is no location');assert.equal(method(background,'waiting')(),false);cases.push('an update backup flush has nothing to wait for');
 
 let health:{lastStudyDataSaveAt:string;browserDataClearedAt:string|null}={lastStudyDataSaveAt:'2026-10-06T06:00:00.000Z',browserDataClearedAt:null};
 const reset=method(Recovery,'createStorageReset')(freeze({

@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/p62-storage-evidence.yml'
       - 'tests/helpers/mutation.mts'
+      - 'tests/helpers/verification/ownership-hydration-fail-closed.mts'
+      - 'tests/integration/app/ownership-hydration-fail-closed.mjs'
       - 'tests/helpers/verification/backup-reminder.mts'
       - 'tests/integration/backup/backup-reminder.mjs'
       - 'tests/helpers/verification/no-backup-location.mts'
@@ -374,6 +376,7 @@ jobs:
           tests/integration/backup/device-backup.mjs
           tests/integration/backup/backup-reminder.mjs
           tests/integration/backup/no-backup-location.mjs
+          tests/integration/app/ownership-hydration-fail-closed.mjs
           tests/integration/backup/device-folder-storage.mjs
           tests/integration/backup/folder-encryption.mjs
           tests/integration/attachments/attachment-archive.mjs
