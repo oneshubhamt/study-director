@@ -46,7 +46,7 @@ const active=activeSessionCodec.canonicalize({id:'current',type:'activeSession',
   const running=activeSessionCodec.canonicalize({...active,status:'active',suspendedAt:null,revision:13,updatedAt:stamp,snapshot:{...active.snapshot,contentRevision:7,savedRevision:7,currentTaskId:taskId,taskState:{[taskId]:{actual:{seconds:60,clock:{startedAt:'2026-09-10T19:59:00.000Z',endedAt:stamp},record:{firstStartedAt:'2026-09-10T19:59:00.000Z',lastStartedAt:'2026-09-10T19:59:00.000Z',lastEndedAt:stamp,activeSeconds:60,pausedSeconds:0,pauseCount:0,sessionCount:1,status:'in_progress',sessions:[{startedAt:'2026-09-10T19:59:00.000Z',durationSec:3600,endedAt:stamp,activeSeconds:60,pausedSeconds:0,pauseCount:0}]}}}},timerRuntime:{version:2,taskId,mode:'running',paused:false,updatedAt:stamp,timerState:{startMs,durationSec:3600,totalPausedMs:0,pausedStartedMs:null,recordedSec:60,overtimeNotified:false,lastTickMs:Date.parse(stamp),sleepPausedMs:0}},updatedAt:stamp}});
   assert.ok(running);
   const runningTask=required(running.snapshot.taskState[taskId]),runningActual=required(runningTask.actual),runningRecord=required(runningActual.record),runningTimer=required(running.snapshot.timerRuntime);
-  const advanced=activeSessionCodec.canonicalize({...running,revision:14,updatedAt:later,snapshot:{...running.snapshot,contentRevision:8,savedRevision:8,updatedAt:later,taskState:{[taskId]:{...runningTask,actual:{...runningActual,seconds:95,clock:{...runningActual.clock,endedAt:later},record:{...runningRecord,lastEndedAt:later,activeSeconds:95,status:'partial',sessions:runningRecord.sessions.map(entry=>({...entry,endedAt:later,activeSeconds:95}))}}}},timerRuntime:{...runningTimer,updatedAt:later,timerState:{...runningTimer.timerState,recordedSec:95,lastTickMs:Date.parse(later)}}}});
+  const advanced=activeSessionCodec.canonicalize({...running,revision:14,updatedAt:later,snapshot:{...running.snapshot,contentRevision:8,savedRevision:8,updatedAt:later,taskState:{[taskId]:{...runningTask,actual:{...runningActual,seconds:95,clock:{...runningActual.clock,endedAt:later},record:{...runningRecord,lastEndedAt:later,activeSeconds:95,status:'partial',sessions:required(runningRecord.sessions).map(entry=>({...entry,endedAt:later,activeSeconds:95}))}}}},timerRuntime:{...runningTimer,updatedAt:later,timerState:{...runningTimer.timerState,recordedSec:95,lastTickMs:Date.parse(later)}}}});
   assert.ok(advanced);
   const advancedTask=required(advanced.snapshot.taskState[taskId]),advancedActual=required(advancedTask.actual),advancedRecord=required(advancedActual.record),advancedTimer=required(advanced.snapshot.timerRuntime);
   assert.deepEqual(activeSessionCodec.restoreStabilityValue(advanced),activeSessionCodec.restoreStabilityValue(running),'ordinary running-timer checkpoint advancement must not stale restore reconciliation');
@@ -57,6 +57,7 @@ const active=activeSessionCodec.canonicalize({id:'current',type:'activeSession',
   assert.notDeepEqual(activeSessionCodec.restoreStabilityValue(paused),activeSessionCodec.restoreStabilityValue(running),'pause/resume transitions remain material to restore reconciliation');
   const otherTask='other',otherState={actual:{seconds:30,record:{activeSeconds:30,status:'completed'}}};
   const withOther=activeSessionCodec.canonicalize({...running,snapshot:{...running.snapshot,taskState:{...running.snapshot.taskState,[otherTask]:otherState}}});
+  assert.ok(withOther);
   const otherEdited=activeSessionCodec.canonicalize({...withOther,snapshot:{...withOther.snapshot,taskState:{...withOther.snapshot.taskState,[otherTask]:{actual:{seconds:31,record:{activeSeconds:31,status:'completed'}}}}}});
   assert.ok(withOther&&otherEdited);
   assert.notDeepEqual(activeSessionCodec.restoreStabilityValue(otherEdited),activeSessionCodec.restoreStabilityValue(withOther),'elapsed evidence on another task is material, not a live tick');
@@ -67,16 +68,17 @@ const active=activeSessionCodec.canonicalize({id:'current',type:'activeSession',
   assert.ok(completed);
   assert.notDeepEqual(activeSessionCodec.restoreStabilityValue(completed),activeSessionCodec.restoreStabilityValue(advanced),'completed record status remains material even on the running task');
   const prior={startedAt:'2026-09-10T19:00:00.000Z',durationSec:600,endedAt:'2026-09-10T19:10:00.000Z',activeSeconds:600,pausedSeconds:0,pauseCount:0};
-  const withPrior=activeSessionCodec.canonicalize({...running,snapshot:{...running.snapshot,taskState:{[taskId]:{...runningTask,actual:{...runningActual,record:{...runningRecord,sessionCount:2,sessions:[prior,...runningRecord.sessions]}}}}}});
+  const withPrior=activeSessionCodec.canonicalize({...running,snapshot:{...running.snapshot,taskState:{[taskId]:{...runningTask,actual:{...runningActual,record:{...runningRecord,sessionCount:2,sessions:[prior,...required(runningRecord.sessions)]}}}}}});
   assert.ok(withPrior);
-  const priorEdited=activeSessionCodec.canonicalize({...withPrior,snapshot:{...withPrior.snapshot,taskState:{[taskId]:{...withPrior.snapshot.taskState[taskId],actual:{...withPrior.snapshot.taskState[taskId].actual,record:{...withPrior.snapshot.taskState[taskId].actual.record,sessions:[{...prior,activeSeconds:599},...runningRecord.sessions]}}}}}});
+  const priorTask=required(withPrior.snapshot.taskState[taskId]),priorActual=required(priorTask.actual),priorRecord=required(priorActual.record);
+  const priorEdited=activeSessionCodec.canonicalize({...withPrior,snapshot:{...withPrior.snapshot,taskState:{[taskId]:{...priorTask,actual:{...priorActual,record:{...priorRecord,sessions:[{...prior,activeSeconds:599},...required(runningRecord.sessions)]}}}}}});
   assert.ok(withPrior&&priorEdited);
   assert.notDeepEqual(activeSessionCodec.restoreStabilityValue(priorEdited),activeSessionCodec.restoreStabilityValue(withPrior),'previous focus-session evidence on the same task remains material');
 }
 const personal={version:2,plans:{draft:'07:00 | 60 | A | Study | Ethics | pages | 10',savedPlans:[{id:'plan-current-qa',label:'Current plan',scheduleText:'08:00 | 60 | B | Study | Polity | pages | 10',createdAt:stamp,updatedAt:stamp}],defaultId:'plan-current-qa'},preferences:{studentName:'Current User',theme:null,presentation:null,quote:null,practiceCueMode:null,fontScale:null,practiceTargetMs:null,nudge:null,soundMode:'minimal'}};
 const blobs=[new Blob(['image bytes'],{type:'image/png'}),new Blob(['%PDF-current bytes'],{type:'application/pdf'}),new Blob(['audio bytes'],{type:'audio/mpeg'})];
 const ids=[imageId,'att-1234567890abcdefghijklmn','att-2234567890abcdefghijklmn','att-3234567890abcdefghijklmn'];
-const descriptors=[];
+const descriptors:{assetId:string;mimeType:string;size:number;checksum:string;name:string;library:boolean}[]=[];
 for(let i=0;i<4;i++){const blob=required(blobs[i===3?1:i]);descriptors.push({assetId:required(ids[i]),mimeType:blob.type,size:blob.size,checksum:await codec.checksumBlob(blob),name:required(['image.png','Independent PDF','Independent audio','Same PDF, different label'][i]),library:i!==0});}
 const counts=codec.countShape({dailyRecord:2,note:1,activeSession:1,personalData:1,checkpointManifest:1});
 const plan={installationId:'inst_current_qa',exportedAt:stamp,sourceRevision:stamp,recordDates:[study.date,diary.date],noteItems:[note],assetItems:descriptors.map(descriptor=>({descriptor})),savedDayDeletions:[{date:'2026-09-08',deletedAt:stamp}],noteDeletions:[{key:noteId('deleted note'),deletedAt:stamp}],attachmentDeletions:[{assetId:'att-4234567890abcdefghijklmn',deletedAt:stamp}],counts};
@@ -88,7 +90,7 @@ assert.equal(parsed.formatVersion,24);assert.deepEqual(parsed.records,[dailyReco
 for(let i=0;i<4;i++)assert.equal(await required(parsed.importedAssets[i]).blob.text(),await required(blobs[i===3?1:i]).text());
 for(const key of ['savedDayDeletions','noteDeletions','attachmentDeletions'] as const)assert.deepEqual(parsed.protectedCheckpointManifest[key],plan[key]);
 const key=await passwordKey('Current format test passphrase'),sealed:Bytes[]=[],opened:Bytes[]=[];
-await transformEncrypted(file,key,{write:async b=>sealed.push(b.slice())});await transformEncrypted(new Blob(sealed),key,{write:async b=>opened.push(b.slice())},{decrypt:true});assert.deepEqual(new Uint8Array(await new Blob(opened).arrayBuffer()),new Uint8Array(await file.arrayBuffer()));
+await transformEncrypted(file,key,{write:async b=>{sealed.push(b.slice());}});await transformEncrypted(new Blob(sealed),key,{write:async b=>{opened.push(b.slice());}},{decrypt:true});assert.deepEqual(new Uint8Array(await new Blob(opened).arrayBuffer()),new Uint8Array(await file.arrayBuffer()));
 const invalid=structuredClone(groups);required(invalid[2])[1][0]={...jsonObject(required(invalid[2])[1][0]),unexpectedField:true};await assert.rejects(codec.inspectCurrent(await assemble(invalid)),/noncanonical dailyRecord/);
 assert.equal(method(rawCodec,'normalizeRecord')({...study,version:17}),null,'future data must fail closed');
 const corrupted=new Uint8Array(await file.arrayBuffer());corrupted[corrupted.length-1]=required(corrupted[corrupted.length-1])^1;await assert.rejects(codec.inspectCurrent(new Blob([corrupted])),/integrity/);
