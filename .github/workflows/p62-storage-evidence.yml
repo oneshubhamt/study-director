@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/p62-storage-evidence.yml'
       - 'tests/helpers/mutation.mts'
+      - 'tests/helpers/session-ownership-claim-regression.mts'
+      - 'tests/helpers/session-ownership-claim-regression.mjs'
       - 'tests/integration/storage/repository-journals.mjs'
       - 'tests/helpers/verification/repository-journals.mts'
       - 'tests/helpers/repository-harness.mjs'
@@ -323,6 +325,8 @@ jobs:
         with:
           node-version: '26.12.1'
           package-manager-cache: false
+      - name: Session claim protocol and compensation restart
+        run: node tests/helpers/session-ownership-claim-regression.mjs
       - name: Exercise stable entry points and directory consumers
         run: >-
           node tests/helpers/run-category.mjs --jobs 1 targeted
