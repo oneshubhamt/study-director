@@ -109,14 +109,28 @@ try{
   // phone's Continue Here continues it paused, so the pause is not counted
   // as study; the phone resumes, and the laptop's Continue Here runs it.
   const pauseOn=(page:CdpPage)=>page.evaluate(`(async()=>{const d=__PWA6;d.goTab('execute');await new Promise(r=>setTimeout(r,80));d.togglePause();})()`);
-  await pauseOn(a);assert.equal((await view(a)).mode,'paused','the laptop pauses');
-  await sleep(8000);await elsewhere(b,'B');
+  // The three-second urgent cadence starts publication; it is not a promise
+  // that Drive has committed by a fixed wall-clock time. A competing marker
+  // can defer the first attempt by the documented 15-second turn retry.
+  // Observe the publishing device's new commit without forcing its upload.
+  const automaticMoment=async(page:CdpPage,who:string,mode:'paused'|'running')=>{
+    const before=uploadsBy(who),started=Date.now();
+    await pauseOn(page);assert.equal((await view(page)).mode,mode,who+' changes timer mode');
+    await waitFor(()=>uploadsBy(who)>before,{label:who+' automatically commits '+mode,timeout:30000});
+    await settled(page,who+' automatic '+mode,30000);
+    return Date.now()-started;
+  };
+  const pausePublicationMs=await automaticMoment(a,'A','paused');
+  await elsewhere(b,'B');
   const pausedMs=await continueHere(b,'B',{mode:'paused'});await stopsWithin(a,'A');
-  await pauseOn(b);assert.equal((await view(b)).mode,'running','the phone resumes');
-  await sleep(8000);await elsewhere(a,'A');
+  assert.match((await view(b)).timer,/^paused /u,'the receiving device has a saved paused timer');
+  await bothSettled([['A',a],['B',b]],'paused handoff before resume');
+  const resumePublicationMs=await automaticMoment(b,'B','running');
+  await elsewhere(a,'A');
   const resumedMs=await continueHere(a,'A');await stopsWithin(b,'B');
+  assert.match((await view(a)).timer,/^running /u,'the receiving device has a saved running timer');
   await bothSettled([['A',a],['B',b]],'pause');await noReviews([['A',a],['B',b]],'pause');
-  step('a pause and a resume reach the other device by themselves',{continueHereMs:[pausedMs,resumedMs]});
+  step('a pause and a resume reach the other device by themselves',{continueHereMs:[pausedMs,resumedMs],publicationMs:[pausePublicationMs,resumePublicationMs]});
 
   // A change made while an upload runs goes out with the next flush (the
   // app going to the background), not at the next 20-minute cadence.
