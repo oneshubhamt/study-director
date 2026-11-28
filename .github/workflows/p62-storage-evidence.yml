@@ -181,6 +181,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - name: Locate Chromium
+        id: chromium
         run: |
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           test -n "$CHROME"
@@ -311,6 +312,7 @@ jobs:
       - name: Sync journeys (isolated)
         run: time node tests/browser/backup/sync-journeys.mjs
       - name: Session handoff journeys (isolated)
+        if: ${{ !cancelled() && steps.chromium.conclusion == 'success' }}
         run: time node tests/browser/backup/session-handoff-journeys.mjs
 
   storage-cost-profile:

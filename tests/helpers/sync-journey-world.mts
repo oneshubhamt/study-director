@@ -75,7 +75,7 @@ export const view=async(page:CdpPage)=>sessionView(await page.evaluate(`(async()
     panel:document.getElementById('session-panel')?.checkVisibility()?document.getElementById('session-panel-title').textContent:'',countdown:document.getElementById('cd')?.textContent||'',
     reviews:reviews.map(row=>row.subject+':'+row.ref)};})()`));
 export const noteOf=async(page:CdpPage,key:string)=>nullableNote(await page.evaluate(`(()=>{const note=__PWA6.AppData.notes.get(${JSON.stringify(key)});return note?String(note.text||''):null;})()`));
-export const freshNoteOf=async(page:CdpPage,key:string)=>nullableNote(await page.evaluate(`(async()=>{const payload=await __PWA6.AppData.notes.readFreshPayload();return payload[${JSON.stringify(key)}]?.text??null;})()`));
+export const freshNoteOf=async(page:CdpPage,key:string)=>nullableNote(await page.evaluate(`(async()=>{const notes=__PWA6.AppData.notes,projection=notes.get(${JSON.stringify(key)});if(!projection)return null;const rows=await notes.readFreshItems([projection.id]);const row=rows[0];if(!row||row.key!==projection.id)throw new Error('Canonical note identity not found after sync');return row.text;})()`));
 export const writeNote=async(page:CdpPage,key:string,text:string)=>{await page.evaluate(`(async()=>{const d=__PWA6;d.AppData.notes.update(${JSON.stringify(key)},${JSON.stringify(key)},${JSON.stringify(text)},'');await d.AppData.notes.flush({strict:true});})()`);assert.equal(await page.evaluate(`String(__PWA6.AppData.notes.get(${JSON.stringify(key)})?.text||'')`),text,`the note ${key} is saved`);};
 // What going to the background does: waiting changes go out at once. A
 // change made while a sync was running waits for the next flush, so this
