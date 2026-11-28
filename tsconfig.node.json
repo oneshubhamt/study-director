@@ -165,6 +165,9 @@
     "tests/helpers/verification/file-lifetimes.mts",
     "tests/helpers/verification/scratch-gc.mts",
     "tests/helpers/verification/import-lifecycle.mts",
-    "tests/helpers/verification/session-claim-flush-safety.mts"
+    "tests/helpers/verification/session-claim-flush-safety.mts",
+    "tests/helpers/verification/attachment-storage-dedup.mts",
+    "tests/helpers/verification/worker-behavior.mts",
+    "tests/helpers/verification/worker-client-lifetime.mts"
   ]
 }

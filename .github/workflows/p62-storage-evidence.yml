@@ -120,6 +120,12 @@ on:
       - 'tests/integration/backup/file-lifetimes.mjs'
       - 'tests/helpers/verification/scratch-gc.mts'
       - 'tests/integration/exports/scratch-gc.mjs'
+      - 'tests/integration/attachments/attachment-storage-dedup.mjs'
+      - 'tests/helpers/verification/attachment-storage-dedup.mts'
+      - 'tests/integration/attachments/worker-behavior.mjs'
+      - 'tests/helpers/verification/worker-behavior.mts'
+      - 'tests/integration/attachments/worker-client-lifetime.mjs'
+      - 'tests/helpers/verification/worker-client-lifetime.mts'
       - 'tests/integration/backup/import-lifecycle.mjs'
       - 'tests/integration/app/session-claim-flush-safety.mjs'
       - 'tests/helpers/verification/session-claim-flush-safety.mts'
@@ -406,6 +412,8 @@ jobs:
           tests/integration/backup/backup-capture-notification.mjs
           tests/integration/backup/file-lifetimes.mjs
           tests/integration/exports/scratch-gc.mjs
+          tests/integration/attachments/worker-behavior.mjs
+          tests/integration/attachments/worker-client-lifetime.mjs
           tests/integration/backup/import-lifecycle.mjs
           tests/integration/app/session-claim-flush-safety.mjs
           tests/integration/backup/restore-assets.mjs
