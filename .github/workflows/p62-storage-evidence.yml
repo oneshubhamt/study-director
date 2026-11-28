@@ -151,6 +151,8 @@ on:
       - 'tests/helpers/verification/encryption.mts'
       - 'tests/browser/backup/cold-start-drive-recovery.mjs'
       - 'tests/helpers/verification/cold-start-drive-recovery.mts'
+      - 'tests/unit/storage/profiles.mjs'
+      - 'tests/helpers/verification/profiles.mts'
       - 'tests/integration/backup/import-lifecycle.mjs'
       - 'tests/integration/app/session-claim-flush-safety.mjs'
       - 'tests/helpers/verification/session-claim-flush-safety.mts'
@@ -470,6 +472,7 @@ jobs:
           tests/integration/storage/capacity-profiles.mjs
           tests/integration/backup/portable-backup.mjs
           tests/unit/backup/managed-recovery.mjs
+          tests/unit/storage/profiles.mjs
           tests/integration/backup/import-lifecycle.mjs
           tests/integration/app/session-claim-flush-safety.mjs
           tests/integration/backup/restore-assets.mjs

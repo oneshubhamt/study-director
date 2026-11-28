@@ -175,6 +175,7 @@
     "tests/helpers/verification/sync-kept-reviews.mts",
     "tests/helpers/verification/sync-and-profiles.mts",
     "tests/helpers/verification/encryption.mts",
-    "tests/helpers/verification/managed-recovery.mts"
+    "tests/helpers/verification/managed-recovery.mts",
+    "tests/helpers/verification/profiles.mts"
   ]
 }
