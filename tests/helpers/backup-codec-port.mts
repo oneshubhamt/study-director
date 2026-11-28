@@ -10,7 +10,7 @@ export function backupCodecPort(owner:unknown){
   const inspectCurrent=async(file:Blob,options?:{filename?:string;validateOnly?:boolean})=>{
     const raw=jsonObject(await call('inspectCurrent',file,options));
     const importedAssets=Array.from(jsonArray(raw['importedAssets']),value=>{const item=jsonObject(value);return {assetId:jsonString(item['assetId']),blob:blob(item['blob'])};});
-    return {...raw,importedAssets,assetDescriptors:jsonArray(raw['assetDescriptors']),records:jsonArray(raw['records']),data:jsonObject(raw['data']),counts:jsonObject(raw['counts']),assetBytes:raw['assetBytes'],uncompressedBytes:raw['uncompressedBytes']};
+    return {...raw,importedAssets,assetDescriptors:jsonArray(raw['assetDescriptors']),records:jsonArray(raw['records']),data:jsonObject(raw['data']),counts:jsonObject(raw['counts']),assetBytes:raw['assetBytes'],uncompressedBytes:raw['uncompressedBytes'],importedReflectionDrafts:raw['importedReflectionDrafts']};
   };
   return {
     checksumAlgorithm:()=>jsonString(call('checksumAlgorithm')),
