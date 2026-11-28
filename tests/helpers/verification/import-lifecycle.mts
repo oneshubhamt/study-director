@@ -13,7 +13,7 @@ const read=(relative:string)=>readScript(path.join(ROOT,relative));
 for(const file of ['source/core/internal.ts','source/core/session-lifecycle.ts'])vm.runInThisContext(read(file),{filename:file});
 const Lifecycle=registeredExports(globalThis,'session-lifecycle');
 const primary=true;
-function revisionOf(value:unknown){const revision=jsonObject(value)['revision'];assert.equal(typeof revision,'number');return revision;}
+function revisionOf(value:unknown){const revision=jsonObject(value)['revision'];if(typeof revision!=='number')throw Error('Invalid lifecycle revision');return revision;}
 function deferred<T>(){let resolve:(value:T)=>void=()=>{throw Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 let repository={Area:{key:'Area',text:'before'}};
 const oldField={value:'stale rendered value',bound:true,disabled:false,revision:0};

@@ -319,11 +319,11 @@ function fixture(options:FixtureOptions={}){
   assert.equal(await deleteEntry(date,{expectedRecord:confirmedDiary}),true);
   assert.equal(current,null,'a matching confirmed Diary can still be deleted');
 
-  const field=new FakeTextArea();current=study;ownerRevision=1;
-  method(diary,'bind')(field,date,study);
+  const editorField=new FakeTextArea();current=study;ownerRevision=1;
+  method(diary,'bind')(editorField,date,study);
   ownerRevision=2;
-  assert.equal(method(diary,'schedule')(field,'stale'),false,'ownership turnover invalidates a bound Diary editor');
-  await assert.rejects(async()=>method(diary,'flush')(field),/no longer active/u);
+  assert.equal(method(diary,'schedule')(editorField,'stale'),false,'ownership turnover invalidates a bound Diary editor');
+  await assert.rejects(async()=>method(diary,'flush')(editorField),/no longer active/u);
 }
 
 // BF-1R1: execute the real common Saved-Day evidence predicate and the
@@ -450,7 +450,7 @@ function fixture(options:FixtureOptions={}){
   ]){
     const dayRecord=spec.missing?null:{date,recordKind:'study',reflection:'Saved'};
     const trial=fixture({savedRevision:7,active:{date,status:'active',snapshot:{contentRevision:7,savedRevision:7}},activeInIdb:spec.activeInIdb,dayRecord,
-      verifyFailure:spec.verifyFailure,coverage:()=>spec.coverage});
+      verifyFailure:spec.verifyFailure===true,coverage:()=>spec.coverage});
     assert.equal(await trial.coordinator.savedRecordExistsForDate(date),spec.expected,spec.label);
   }
 }
