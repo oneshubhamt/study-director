@@ -4,7 +4,7 @@ import {method,registeredExports} from '../registered-exports.mts';
 import {jsonObject,jsonArray,jsonString} from './read-verification.mts';
 import {bool} from '../repository-safety-ports.mts';
 import {required} from '../repository-note-ports.mts';
-import type {Calendar} from '../../../types/managed-repository.ts';
+type Calendar={localDate:string;weekStart:string;month:string;utcOffsetMinutes:number};
 import vm from 'node:vm';
 import {checkCases} from '../generated-cases.mts';
 
@@ -36,24 +36,24 @@ type CleanupInput<R extends GcRow>={checkpoints:readonly R[];now:Date;invalidCou
 function number(value:unknown){if(typeof value!=='number'||!Number.isFinite(value))throw Error('Expected finite retention observation');return value;}
 // Compare the returned object with its original fixture, not merely its ID.
 // Return the original typed row only after proving every field survived.
-function observedRow<R extends Row>(value:unknown,candidates:readonly R[]):R{
-  const id=jsonString(jsonObject(value)['id']),original=required(candidates.find(row=>row.id===id));
+function observedRow<R extends Row>(value:unknown,candidates:ReadonlyMap<string,R>):R{
+  const id=jsonString(jsonObject(value)['id']),original=required(candidates.get(id));
   assert.deepEqual(value,original,'retention must preserve the complete immutable checkpoint');
   return original;
 }
-function observedRows<R extends Row>(value:unknown,candidates:readonly R[]):R[]{
+function observedRows<R extends Row>(value:unknown,candidates:ReadonlyMap<string,R>):R[]{
   return jsonArray(value).map(row=>observedRow(row,candidates));
 }
 function selection<R extends Row>(value:unknown,candidates:readonly R[]):Selection<R>{
-  const row=jsonObject(value);
-  return {retained:observedRows(row['retained'],candidates),remove:observedRows(row['remove'],candidates),activeProtected:row['activeProtected']===null?null:observedRow(row['activeProtected'],candidates),tiers:Object.fromEntries(Object.entries(jsonObject(row['tiers'])).map(([id,tier])=>[id,jsonString(tier)])),normalRetained:number(row['normalRetained'])};
+  const row=jsonObject(value),index=new Map(candidates.map(candidate=>[candidate.id,candidate]));
+  return {retained:observedRows(row['retained'],index),remove:observedRows(row['remove'],index),activeProtected:row['activeProtected']===null?null:observedRow(row['activeProtected'],index),tiers:Object.fromEntries(Object.entries(jsonObject(row['tiers'])).map(([id,tier])=>[id,jsonString(tier)])),normalRetained:number(row['normalRetained'])};
 }
 const repository={
   selectRetention<R extends Row>(rows:readonly R[],options:{now:Date}){return selection(method(engine,'selectRetention')(rows,options),rows);},
-  activeProtected<R extends Row>(rows:readonly R[],now:Date,device:string){const result=method(engine,'activeProtected')(rows,now,device);return result===null?null:observedRow(result,rows);},
+  activeProtected<R extends Row>(rows:readonly R[],now:Date,device:string){const result=method(engine,'activeProtected')(rows,now,device);return result===null?null:observedRow(result,new Map(rows.map(row=>[row.id,row])));},
   async cleanup<R extends GcRow>(input:CleanupInput<R>){
     const row=jsonObject(await method(engine,'cleanup')(input));
-    return {retained:observedRows(row['retained'],input.checkpoints),selection:row['selection']===null?null:selection(row['selection'],input.checkpoints),formats:row['formats']===null?null:{unreadable:number(jsonObject(row['formats'])['unreadable'])},warning:jsonString(row['warning']),gcSkipped:bool(row['gcSkipped']),gcPending:bool(row['gcPending']),overflow:bool(row['overflow']),objectListingFailed:row['objectListingFailed'],uncertainCount:number(row['uncertainCount']),removedCheckpoints:number(row['removedCheckpoints']),removedUncommitted:number(row['removedUncommitted']),removedOrphanCommits:number(row['removedOrphanCommits']),gcDeferred:number(row['gcDeferred'])};
+    return {retained:observedRows(row['retained'],new Map(input.checkpoints.map(candidate=>[candidate.id,candidate]))),selection:row['selection']===null?null:selection(row['selection'],input.checkpoints),formats:row['formats']===null?null:{unreadable:number(jsonObject(row['formats'])['unreadable'])},warning:jsonString(row['warning']),gcSkipped:bool(row['gcSkipped']),gcPending:bool(row['gcPending']),overflow:bool(row['overflow']),objectListingFailed:row['objectListingFailed'],uncertainCount:number(row['uncertainCount']),removedCheckpoints:number(row['removedCheckpoints']),removedUncommitted:number(row['removedUncommitted']),removedOrphanCommits:number(row['removedOrphanCommits']),gcDeferred:number(row['gcDeferred'])};
   }
 };
 
@@ -98,7 +98,7 @@ for(const anchor of ['2024-02-29','2026-12-31',...Array.from({length:7},(_,day)=
 
 }
 const timezoneShiftedEvaluation=repository.selectRetention(retentionHistory,{now:new Date('2026-09-21T02:00:00-11:00')});assert.deepEqual(timezoneShiftedEvaluation.retained.map(row=>row.id),tiered.retained.map(row=>row.id),'tier windows must stay anchored to the committed Latest checkpoint capture rather than the evaluator timezone');assert.deepEqual(timezoneShiftedEvaluation.tiers,tiered.tiers,'timezone changes must not reinterpret retained tier labels for the same committed history');
-const sep13=retentionHistory.find(row=>row.manifest.retention.calendar.localDate==='2026-09-13'),historyThroughSep14=retentionHistory.filter(row=>row.manifest.retention.calendar.localDate<='2026-09-14'),asDaily=repository.selectRetention(historyThroughSep14,{now:new Date(2026,8,14,12)}),asWeekly=repository.selectRetention(retentionHistory,{now:retentionNow});assert.equal(asDaily.tiers[required(sep13).id],'daily','a recent checkpoint must occupy the Daily tier while inside the six-day window');assert.equal(asWeekly.tiers[sep13.id],'weekly','the same immutable checkpoint must graduate into Weekly after newer committed history moves the retention window forward');
+const sep13=retentionHistory.find(row=>row.manifest.retention.calendar.localDate==='2026-09-13'),historyThroughSep14=retentionHistory.filter(row=>row.manifest.retention.calendar.localDate<='2026-09-14'),asDaily=repository.selectRetention(historyThroughSep14,{now:new Date(2026,8,14,12)}),asWeekly=repository.selectRetention(retentionHistory,{now:retentionNow});assert.equal(asDaily.tiers[required(sep13).id],'daily','a recent checkpoint must occupy the Daily tier while inside the six-day window');assert.equal(asWeekly.tiers[required(sep13).id],'weekly','the same immutable checkpoint must graduate into Weekly after newer committed history moves the retention window forward');
 const sep16=retentionHistory.find(row=>row.manifest.retention.calendar.localDate==='2026-09-16'),sep23=retentionRow(979,'2026-09-23'),midweek=repository.selectRetention([...retentionHistory,sep23],{now:new Date(2026,8,23,12)});assert.equal(midweek.tiers[required(sep16).id],'daily','days without a checkpoint do not use up Daily slots: after two empty days, Daily still reaches back six checkpoint days');
 const tieredDate=(date:string)=>tiered.tiers[required(retentionHistory.find(row=>row.manifest.retention.calendar.localDate===date)).id];assert.equal(tieredDate('2026-08-23'),'weekly');assert.equal(tieredDate('2026-08-16'),undefined,'no Monthly shares a month with a Weekly: the rest of August gives way');assert.equal(tieredDate('2026-07-16'),'monthly','the first Monthly is the month before the oldest Weekly\'s');
 const sparse=[retentionRow(901,'2026-06-01'),retentionRow(902,'2026-07-04'),retentionRow(903,'2026-07-30'),retentionRow(904,'2026-08-18'),retentionRow(905,'2026-09-01'),retentionRow(906,'2026-09-19')],sparseResult=repository.selectRetention(sparse,{now:retentionNow});assert.equal(sparseResult.retained.length,6,'each checkpoint of a sparse history is the newest of its own day, so all are kept');assert.equal(sparseResult.remove.length,0);assert.equal(sparseResult.tiers[required(sparse.at(-1)).id],'latest','sparse history must still classify its newest verified checkpoint as Latest');
@@ -163,14 +163,14 @@ assert.deepEqual(beforeResume(finalHistory).map(row=>row.manifest.retention.cale
 // Generated schedules mixing busy study days, hours, days, weeks, months and
 // half-year breaks, with notes that change at some backups and not at others.
 const retentionCases=await checkCases('retention rules',{seed:20261005,count:40},({random,int,chance,trace},schedule)=>{
-  const spans=[()=>int(20,90)*60000,()=>random()*2*3600000,()=>DAY,()=>DAY*int(2,13),()=>DAY*int(20,59),()=>DAY*int(60,179)],weights=spans.map(()=>random()),total=weights.reduce((sum,value)=>sum+value,0),times=[],fingerprints=[];
+  const spans=[()=>int(20,90)*60000,()=>random()*2*3600000,()=>DAY,()=>DAY*int(2,13),()=>DAY*int(20,59),()=>DAY*int(60,179)],weights=spans.map(()=>random()),total=weights.reduce((sum,value)=>sum+value,0),times:number[]=[],fingerprints:string[]=[];
   let at=Date.UTC(2025,0,1)+int(0,364)*DAY,notes='a';
   // Gaps come in runs of one kind, so a busy day holds many backups.
   for(let index=0,count=int(40,159),span=0,run=0;index<count;index++,run--){if(run<=0){let pick=random()*total;span=0;while(pick>required(weights[span])){pick-=required(weights[span]);span+=1;}run=int(1,15);}at+=Math.max(60000,Math.round(required(spans[span])()));times.push(at);if(chance(0.75))notes=String.fromCharCode(97+int(0,5));fingerprints.push(notes.repeat(64));}
   trace({schedule,times,fingerprints});retentionRun(times,50000+schedule*1000,()=>{},index=>fingerprints[index]);
   // A whole history read at once, as a location's first cleanup does, cut at a few points.
   const rows=times.map((ms,index)=>{const at=new Date(ms).toISOString();return withNotes(retentionRow(150000+schedule*1000+index,at.slice(0,10),at.slice(11,19)),fingerprints[index]);});
-  for(let cut=0;cut<4;cut++){const end=int(1,rows.length),candidates=rows.slice(0,end),ms=required(times[end-1]),selection=repository.selectRetention(candidates,{now:new Date(ms)});trace({cut,end});retentionRules(candidates,selection,ms);assert.equal(selection.tiers[required(candidates.at(-1)).id],'latest');}
+  for(let cut=0;cut<4;cut++){const end=int(1,rows.length),candidates=rows.slice(0,end),ms:number=required(times[end-1]),selection:Selection<Row>=repository.selectRetention(candidates,{now:new Date(ms)});trace({cut,end});retentionRules(candidates,selection,ms);assert.equal(selection.tiers[required(candidates.at(-1)).id],'latest');}
 });
 const sameDayUnderLimit=[retentionRow(920,'2026-09-20','09:00:00'),retentionRow(921,'2026-09-20','13:00:00'),retentionRow(922,'2026-09-20','18:00:00')],sameDaySelection=repository.selectRetention(sameDayUnderLimit,{now:retentionNow});assert.deepEqual(sameDaySelection.retained.map(row=>sameDaySelection.tiers[row.id]),['hourly','hourly','latest'],'earlier backups of the latest day are kept as Hourly');assert.equal(sameDaySelection.remove.length,0);
 {
@@ -240,7 +240,7 @@ for(const invalidCount of [0,1])for(const ignoredCount of [0,1])for(const overfl
  assert.deepEqual([...checkpoints.keys()],initial);assert.deepEqual([...objects],initialObjects);assert.equal(artifacts.size,2);
  const limit=Math.ceil((gcSelection.remove.length+incomplete.length)/2)+Math.ceil(objects.size/3)+2;let finished=false;
  for(let pass=0;pass<limit;pass++){
-  const before=mutations,remainingObjects=objects.size,result=await repository.cleanup({...cleanupInput(),invalidCount:0,ignoredCount:0,overflow:false});
+  const before:number=mutations,remainingObjects=objects.size,result=await repository.cleanup({...cleanupInput(),invalidCount:0,ignoredCount:0,overflow:false});
   assert.ok(result.removedCheckpoints+result.removedUncommitted+result.removedOrphanCommits<=2);
   assert.ok(remainingObjects-objects.size<=3);assert.ok(mutations-before<=5);
   for(const row of checkpoints.values())for(const entry of row.manifest.objects)assert.ok(objects.has(entry.objectId),'all surviving versions remain reachable after every partial pass');
