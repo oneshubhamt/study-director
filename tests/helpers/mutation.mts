@@ -13,8 +13,8 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'zip-populates-crc-table',file:'portable/zip.ts',find:'table[i]=c;',replace:'void c;',tests:Object.freeze(['tests/helpers/verification/note-export.mts'])}),
   Object.freeze({"id":"attachment-archive-verifies-manifest-digest","file":"source/core/attachments.ts","find":"if(digest.some((v,i)=>v!==header[12+i]))throw new Error('Attachment archive manifest failed verification.');","replace":"if(false)throw new Error('Attachment archive manifest failed verification.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
   Object.freeze({"id":"attachment-archive-rejects-trailing-bytes","file":"source/core/attachments.ts","find":"if(offset!==file.size)throw new Error('Attachment archive is truncated or contains unexpected data.');","replace":"if(false)throw new Error('Attachment archive is truncated or contains unexpected data.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
-  Object.freeze({"id":"retention-keeps-safety-per-device","file":"source/core/managed-repository.ts","find":"const device=repositoryRowDevice(row);byDevice.set","replace":"const device='';byDevice.set","tests":["tests/unit/backup/repository-retention.mjs"]}),
-  Object.freeze({"id":"retention-expires-safety","file":"source/core/managed-repository.ts","find":"Date.parse(row.manifest.retention.protectedUntil)>nowMs","replace":"true","tests":["tests/unit/backup/repository-retention.mjs"]}),
+  Object.freeze({"id":"retention-keeps-safety-per-device","file":"source/core/managed-repository.ts","find":"const device=repositoryRowDevice(row);byDevice.set","replace":"const device='';byDevice.set","tests":["tests/helpers/verification/repository-retention.mts"]}),
+  Object.freeze({"id":"retention-expires-safety","file":"source/core/managed-repository.ts","find":"Date.parse(row.manifest.retention.protectedUntil)>nowMs","replace":"true","tests":["tests/helpers/verification/repository-retention.mts"]}),
   Object.freeze({"id":"active-session-autosave-stays-normal","file":"source/core/repositories.ts","find":"(strictDurability?idbStrictTransaction:idbTransaction)<void>","replace":"idbStrictTransaction<void>","tests":["tests/helpers/verification/strict-durability-boundaries.mts"]}),
   Object.freeze({"id":"canonical-note-port-is-strict","file":"source/core/repositories.ts","find":"idbGetAll,idbStoreTransaction,idbStrictTransaction,storageResets:()=>IndexedDb.lifecycle().resets","replace":"idbGetAll,idbStoreTransaction,idbStrictTransaction:idbTransaction,storageResets:()=>IndexedDb.lifecycle().resets","tests":["tests/helpers/verification/strict-durability-boundaries.mts"]}),
   Object.freeze({"id":"canonical-daily-batch-is-strict","file":"source/core/repositories.ts","find":"return idbStrictTransaction<{ok:true}>(stores,","replace":"return idbTransaction<{ok:true}>(stores,","tests":["tests/helpers/verification/strict-durability-boundaries.mts"]}),
@@ -159,7 +159,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({
     id:'hourly-keeps-only-changed-notes',file:'source/core/managed-repository.ts',
     find:'if(hour(row)===hour(after)||notes(row)&&notes(row)===notes(after))continue;',replace:'if(hour(row)===hour(after))continue;',
-    tests:Object.freeze(['tests/unit/backup/repository-retention.mjs'])
+    tests:Object.freeze(['tests/helpers/verification/repository-retention.mts'])
   }),
   Object.freeze({
     id:'clock-jump-rebases-timer-start',file:'source/core/timer-engine.ts',

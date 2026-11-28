@@ -161,6 +161,8 @@ on:
       - 'tests/integration/app/session-claim-flush-safety.mjs'
       - 'tests/helpers/verification/session-claim-flush-safety.mts'
       - 'tests/helpers/verification/import-lifecycle.mts'
+      - 'tests/helpers/verification/repository-retention.mts'
+      - 'tests/unit/backup/repository-retention.mjs'
       - 'tests/integration/backup/current-canonical-roundtrip.mjs'
   workflow_dispatch:
 
