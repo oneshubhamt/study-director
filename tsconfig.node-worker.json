@@ -19,6 +19,7 @@
     "tests/helpers/verification/rich-backup-portability-boundary.mts",
     "tests/helpers/backup-codec-port.mts",
     "tests/helpers/verification/binary-backup-capacity.mts",
-    "tests/helpers/verification/capacity-profiles.mts"
+    "tests/helpers/verification/capacity-profiles.mts",
+    "tests/helpers/verification/portable-backup.mts"
   ]
 }

@@ -136,6 +136,10 @@ on:
       - 'tests/integration/backup/binary-backup-capacity.mjs'
       - 'tests/helpers/verification/binary-backup-capacity.mts'
       - 'tests/helpers/backup-codec-port.mts'
+      - 'tests/helpers/verification/portable-backup.mts'
+      - 'tests/integration/backup/portable-backup.mjs'
+      - 'tests/helpers/verification/managed-recovery.mts'
+      - 'tests/unit/backup/managed-recovery.mjs'
       - 'tests/helpers/rich-text-runtime.mts'
       - 'tests/integration/storage/capacity-profiles.mjs'
       - 'tests/helpers/verification/capacity-profiles.mts'
@@ -171,7 +175,7 @@ jobs:
           - area: restore-immutability
             mutants: restore-preserves-selected-manifest restore-safety-copy-preserves-displaced-records
           - area: attachment-archive
-            mutants: attachment-archive-verifies-manifest-digest attachment-archive-rejects-trailing-bytes
+            mutants: attachment-archive-verifies-manifest-digest attachment-archive-rejects-trailing-bytes zip-populates-crc-table
           - area: note-readback
             mutants: note-reference-removal-verifies-persisted-text note-reference-removal-verifies-whole-record note-reference-removal-verifies-links
           - area: restore-convergence
@@ -464,6 +468,8 @@ jobs:
           tests/unit/exports/note-export.mjs
           tests/integration/backup/rich-backup-portability-boundary.mjs
           tests/integration/storage/capacity-profiles.mjs
+          tests/integration/backup/portable-backup.mjs
+          tests/unit/backup/managed-recovery.mjs
           tests/integration/backup/import-lifecycle.mjs
           tests/integration/app/session-claim-flush-safety.mjs
           tests/integration/backup/restore-assets.mjs

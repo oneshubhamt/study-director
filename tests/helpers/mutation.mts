@@ -10,6 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 type Mutation={id:string;file:string;find:string;replace:string;tests:readonly string[]};
 const mutations:readonly Mutation[]=Object.freeze([
+  Object.freeze({id:'zip-populates-crc-table',file:'portable/zip.ts',find:'table[i]=c;',replace:'void c;',tests:Object.freeze(['tests/helpers/verification/note-export.mts'])}),
   Object.freeze({"id":"attachment-archive-verifies-manifest-digest","file":"source/core/attachments.ts","find":"if(digest.some((v,i)=>v!==header[12+i]))throw new Error('Attachment archive manifest failed verification.');","replace":"if(false)throw new Error('Attachment archive manifest failed verification.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
   Object.freeze({"id":"attachment-archive-rejects-trailing-bytes","file":"source/core/attachments.ts","find":"if(offset!==file.size)throw new Error('Attachment archive is truncated or contains unexpected data.');","replace":"if(false)throw new Error('Attachment archive is truncated or contains unexpected data.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
   Object.freeze({"id":"retention-keeps-safety-per-device","file":"source/core/managed-repository.ts","find":"const device=repositoryRowDevice(row);byDevice.set","replace":"const device='';byDevice.set","tests":["tests/unit/backup/repository-retention.mjs"]}),
@@ -43,7 +44,7 @@ const mutations:readonly Mutation[]=Object.freeze([
     id:'backup-chunk-integrity-is-enforced',file:'source/core/backup-codec.ts',
     find:'if(checksum!==entry.checksum)throw new Error(`Backup chunk ${entry.seq} failed its integrity check.`);',
     replace:'if(false)throw new Error(`Backup chunk ${entry.seq} failed its integrity check.`);',
-    tests:Object.freeze(['tests/integration/backup/portable-backup.mjs'])
+    tests:Object.freeze(['tests/helpers/verification/portable-backup.mts'])
   }),
   Object.freeze({
     id:'attachment-metadata-failure-rolls-references-back',file:'source/core/attachments.ts',
@@ -122,14 +123,14 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:"recovery-holds-every-provider",file:"source/core/backup-provider.ts",find:"const held=[...providers.values()].filter((selected:Provider)=>selected.repository).map((selected:Provider)=>{",replace:"const held=[...providers.values()].filter((selected:Provider)=>selected.repository&&selected.id!=='device-folder').map((selected:Provider)=>{",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
   Object.freeze({id:"pending-receipt-preserves-successor",file:"source/core/backup-recovery-host.ts",find:"if(expected!==undefined&&JSON.stringify(pending)!==JSON.stringify(expected))",replace:"if(false)",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
   Object.freeze({id:"foreground-release-resumes-work",file:"source/core/repository-background.ts",find:"foreground=null;resolveRelease?.();resumeTimers();wake('foreground');",replace:"foreground=null;resolveRelease?.();",tests:Object.freeze(["tests/unit/backup/repository-background.mjs"])}),
-  Object.freeze({id:"recovery-resumes-after-unwind",file:"source/core/managed-recovery.ts",find:"await input.automaticBackup.resume(suspension);",replace:"await Promise.resolve(suspension);",tests:Object.freeze(["tests/unit/backup/managed-recovery.mjs"])}),
-  Object.freeze({id:"recovery-publication-failure-stays-pending",file:"source/core/managed-recovery.ts",find:"present=freeze({status:'pending',reason:String((error",replace:"present=freeze({status:'completed',reason:String((error",tests:Object.freeze(["tests/unit/backup/managed-recovery.mjs"])}),
+  Object.freeze({id:"recovery-resumes-after-unwind",file:"source/core/managed-recovery.ts",find:"await input.automaticBackup.resume(suspension);",replace:"await Promise.resolve(suspension);",tests:Object.freeze(["tests/helpers/verification/managed-recovery.mts"])}),
+  Object.freeze({id:"recovery-publication-failure-stays-pending",file:"source/core/managed-recovery.ts",find:"present=freeze({status:'pending',reason:String((error",replace:"present=freeze({status:'completed',reason:String((error",tests:Object.freeze(["tests/helpers/verification/managed-recovery.mts"])}),
   Object.freeze({id:"mutation-denies-foreign-writer",file:"source/core/mutation-coordinator.ts",find:"if(foreignActive()&&!isRecoveryKind(operationKind))",replace:"if(false)",tests:Object.freeze(["tests/helpers/verification/mutation-coordinator.mts"])}),
   Object.freeze({id:"mutation-rejects-stale-claim-revision",file:"source/core/mutation-coordinator.ts",find:"sameOwner(current,state.origin)&&current.revision===state.origin.revision",replace:"sameOwner(current,state.origin)",tests:Object.freeze(["tests/helpers/verification/mutation-coordinator.mts"])}),
   Object.freeze({id:"device-claim-rejects-stale-head",file:"source/core/backup-provider.ts",find:"if(!head||head.item.id!==expectedCheckpointId)",replace:"if(!head)",tests:Object.freeze(["tests/helpers/session-ownership-claim-regression.mts"])}),
   Object.freeze({id:"recovery-hold-awaits-provider-drain",file:"source/core/backup-provider.ts",find:"settled:Promise.all(held.map(row=>row.suspension.settled))",replace:"settled:Promise.resolve([])",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
   Object.freeze({id:"recovery-release-resumes-every-provider",file:"source/core/backup-provider.ts",find:"for(const row of held)row.coordinator.resume(row.suspension);",replace:"for(const row of held)if(row===held[0])row.coordinator.resume(row.suspension);",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
-  Object.freeze({id:"recovery-failure-still-resumes",file:"source/core/managed-recovery.ts",find:"        });\n      }finally{\n        if(suspension!==null){",replace:"        });\n      }catch(error){suspension=null;throw error;}finally{\n        if(suspension!==null){",tests:Object.freeze(["tests/unit/backup/managed-recovery.mjs"])}),
+  Object.freeze({id:"recovery-failure-still-resumes",file:"source/core/managed-recovery.ts",find:"        });\n      }finally{\n        if(suspension!==null){",replace:"        });\n      }catch(error){suspension=null;throw error;}finally{\n        if(suspension!==null){",tests:Object.freeze(["tests/helpers/verification/managed-recovery.mts"])}),
   Object.freeze({id:"recovery-host-waits-for-settlement",file:"source/core/backup-recovery-host.ts",find:"await held.settled;",replace:"void held.settled;",tests:Object.freeze(["tests/unit/backup/backup-recovery-host.mjs"])}),
   Object.freeze({id:"retry-clear-failure-preserves-obligation",file:"source/core/backup-provider.ts",find:"AppDiagnostics.capture('backup-provider.pending-retry-clear',error,'warn');return false;",replace:"AppDiagnostics.capture('backup-provider.pending-retry-clear',error,'warn');return true;",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
   Object.freeze({id:"forget-retires-pending-obligation",file:"source/core/backup-provider.ts",find:"handoffSessions.delete(selected.id);await clearPendingRetry(selected);providerBackground(selected).clearAllScheduled();",replace:"handoffSessions.delete(selected.id);providerBackground(selected).clearAllScheduled();",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
@@ -168,6 +169,7 @@ const mutations:readonly Mutation[]=Object.freeze([
 ]);
 
 const witnesses:Readonly<Record<string,readonly string[]>>={
+  'zip-populates-crc-table':["assert.equal(crc32(payload),crc);"],
   "attachment-archive-verifies-manifest-digest": ["await assert.rejects(()=>module.inspect(new Blob([tampered])),/manifest failed verification/u);"],
   "attachment-archive-rejects-trailing-bytes": ["await assert.rejects(()=>module.inspect(new Blob([archive,new Uint8Array([9])])),/truncated or contains unexpected data/u);"],
   "retention-keeps-safety-per-device": ["assert.deepEqual(perDevice.retained.filter(row=>perDevice.tiers[row.id]==='before-restore')"],
