@@ -9,7 +9,6 @@ import {createFakeClock} from '../fake-clock.mts';
 for(const name of ['internal','operation-lifecycle','exports'])vm.runInThisContext(readCoreScript(name));
 import {method,registeredExports} from '../registered-exports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
-import {bool,errorMessage} from '../repository-safety-ports.mts';
 
 const owner=registeredExports(globalThis,'exports',Object.freeze({lifecycle:registeredExports(globalThis,'operation-lifecycle')}));
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'sd-file-lifetimes-')),readers=new Map<string,number>(),retained=new Set<string>();let failRetentionScan=false;
@@ -32,7 +31,7 @@ function createStore(){
   release:async(file:Blob)=>{await method(store,'release')(file);},
   collect:async()=>{const result=jsonObject(await method(store,'collect')());return {status:jsonString(result['status'])};},
   pin:(file:Blob)=>{const release=method(store,'pin')(file);if(typeof release!=='function')throw Error('Expected scratch pin release');return ()=>{Reflect.apply(release,undefined,[]);};},
-  status:()=>({pending:bool(jsonObject(method(store,'status')())['pending'])})
+  status:()=>({pending:jsonObject(method(store,'status')())['pending']})
  };
 }
 const store=createStore();
@@ -51,7 +50,7 @@ try{
  assert.equal(fs.readFileSync(path.join(root,durable.name),'utf8'),'journal','fresh collection must retain exact durable bytes');
  retained.clear();await store.collect();assert.equal(fs.existsSync(path.join(root,durable.name)),false);
  const pinned=await store.stage();pinned.handle.write('download');const pinnedBlob=store.bind(await pinned.handle.getFile(),pinned.name),unpin=store.pin(pinnedBlob);await store.release(pinnedBlob);await store.collect();assert.equal(fs.existsSync(path.join(root,pinned.name)),true,'a browser-download pin must defer scratch reclamation after the caller releases its blob');unpin();await tick();await tick();await store.collect();assert.equal(fs.existsSync(path.join(root,pinned.name)),false,'unpinning a released browser download must complete deferred release and allow reclamation');
- const gcStage=await store.stage();gcStage.handle.write('gc');const gcBlob=store.bind(await gcStage.handle.getFile(),gcStage.name);failRetentionScan=true;await assert.doesNotReject(store.release(gcBlob),'opportunistic post-release GC must not turn an otherwise successful file operation into failure');assert.equal((await store.collect()).status,'unavailable');assert.match(errorMessage(errors.at(-1)),/retention scan failed/);assert.equal(store.status().pending,true,'failed collection retains its lifecycle and diagnostic outcome');assert.equal(fs.existsSync(path.join(root,gcStage.name)),true);assert.equal(fs.readFileSync(path.join(root,gcStage.name),'utf8'),'gc','failed retention scan preserves bytes, not merely a filename');failRetentionScan=false;await store.collect();assert.equal(fs.existsSync(path.join(root,gcStage.name)),false,'a later successful explicit collector must reclaim the orphan left by a failed opportunistic collection');
+ const gcStage=await store.stage();gcStage.handle.write('gc');const gcBlob=store.bind(await gcStage.handle.getFile(),gcStage.name);failRetentionScan=true;await assert.doesNotReject(store.release(gcBlob),'opportunistic post-release GC must not turn an otherwise successful file operation into failure');assert.equal((await store.collect()).status,'unavailable');const lastError=errors.at(-1);assert.ok(lastError instanceof Error);assert.match(lastError.message,/retention scan failed/);assert.equal(store.status().pending,true,'failed collection retains its lifecycle and diagnostic outcome');assert.equal(fs.existsSync(path.join(root,gcStage.name)),true);assert.equal(fs.readFileSync(path.join(root,gcStage.name),'utf8'),'gc','failed retention scan preserves bytes, not merely a filename');failRetentionScan=false;await store.collect();assert.equal(fs.existsSync(path.join(root,gcStage.name)),false,'a later successful explicit collector must reclaim the orphan left by a failed opportunistic collection');
  await assert.rejects(store.read({name:'../escape',size:1,hash:'a'.repeat(64)}),/invalid/i);
  console.log(JSON.stringify({status:'PASS',suite:'file-lifetimes',independentReaders:true,idempotentRelease:true,durableRetention:true,freshOwnerReadback:true,unreferencedCleanup:true,deferredPinnedRelease:true,bestEffortAutomaticGc:true,explicitGcStillDiagnostic:true,unsafeNamesRejected:true}));
 }finally{fs.rmSync(root,{recursive:true,force:true})}

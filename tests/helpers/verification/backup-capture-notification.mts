@@ -7,7 +7,6 @@ for(const file of ['source/core/internal.ts','source/core/backup-readiness-host.
   vm.runInContext(readScript(file),context,{filename:file});
 import {method,registeredExports} from '../registered-exports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
-import {bool} from '../repository-safety-ports.mts';
 
 // Node/VM event boundary mirrors the canonical commit envelope, with deliberately
 // small record payloads because this owner only consumes their reference fields.
@@ -37,7 +36,7 @@ const handler=method(readiness,'createCanonicalCommit')(Object.freeze({
   refreshKeptVersions:()=>false,
   reminderDate:()=>reminderDate,
   revalidateSaveReminder:()=>{noticeRechecks++;return Promise.resolve(true);},
-  nowIso:()=>new Date().toISOString()
+  nowIso:()=> '2026-09-23T17:06:00.000Z'
 }));
 const handle=(event:Pick<Commit,'entityType'|'operation'|'value'>&Partial<Pick<Commit,'committedAt'|'backupCapture'>>)=>method(handler,'handle')({
   format:'study-director.canonical-commit',contractVersion:1,committedAt:'',backupCapture:false,...event
@@ -49,7 +48,7 @@ assert.equal(commits.length,1,'A backup session flush still updates local storag
 assert.equal(notifications.length,0,'A backup capture cannot schedule another automatic device backup.');
 assert.equal(maintenanceDelays.length,0,'The first routine active-session snapshot must not manufacture attachment GC work.');
 for(const entityType of ['planData','note','dailyRecord']){
-  const before=notifications.length,value=entityType==='note'?{key:'BackupCaptureQA',text:''}:entityType==='dailyRecord'?{date:'2026-09-22',reflection:''}:null;
+  const before:number=notifications.length,value=entityType==='note'?{key:'BackupCaptureQA',text:''}:entityType==='dailyRecord'?{date:'2026-09-22',reflection:''}:null;
   handle({entityType,operation:'upsert',value,committedAt:'2026-09-23T17:00:30.000Z',backupCapture:true});
   assert.equal(notifications.length,before,`${entityType} flushed for backup capture must not recursively schedule another Device backup.`);
 }
@@ -83,8 +82,8 @@ assert.equal(noticeRechecks,1,'no redundant coverage read after the reminder is 
 // without requiring another commit or scheduling a recursive backup.
 const bytes=JSON.stringify(durableHealth.get('health'));
 const reopened=jsonObject(method(createHealth(),'snapshot')());
-assert.equal(reopened['lastLocalSaveAt'],commits.at(-1)?.['lastLocalSaveAt']);
-assert.equal(reopened['lastStudyDataSaveAt'],commits.at(-1)?.['lastStudyDataSaveAt']);
+assert.equal(reopened['lastLocalSaveAt'],'2026-09-23T17:06:00.000Z');
+assert.equal(reopened['lastStudyDataSaveAt'],'2026-09-23T17:06:00.000Z');
 assert.equal(JSON.stringify(durableHealth.get('health')),bytes,'storage-health reopen is read-only');
 assert.equal(notifications.length,backupBeforeReminder);
 
@@ -105,7 +104,7 @@ assert.equal(notifications.length,backupBeforeReminder);
     canMutate:()=>true,captureOrigin:()=>()=>{},now:()=>now,automaticActive:()=>automatic,dailySummaryCount:async()=>summaryCount,todayIso:()=> '2026-11-15',
     publishMessage:(value:string)=>{message=value;},notify:(title:string,body:string,tag:string)=>notices.push({title,body,tag}),capture:()=>{}
   }));
-  const nudge={run:async(force:boolean)=>bool(await method(owner,'run')(force)),reset:()=>bool(method(owner,'reset')()),message:()=>jsonString(method(owner,'message')())};
+  const nudge={run:async(force:boolean)=>method(owner,'run')(force),reset:()=>method(owner,'reset')(),message:()=>jsonString(method(owner,'message')())};
   assert.equal(await nudge.run(true),false,'a new profile with fewer than seven Saved Days is not nagged before its first backup');
   summaryCount=7;assert.equal(await nudge.run(true),true,'seven Saved Days without any backup makes the first-backup reminder due');
   assert.match(message,/last backup is over a week old/i);assert.equal(notices.length,1);
