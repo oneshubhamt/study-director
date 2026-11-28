@@ -29,9 +29,9 @@ function device(fault:Fault={}){
   function page(scope=''){
     return createController(freeze({ports:freeze({
       scope:freeze({pattern,registryKey:REGISTRY,scope,separator:'~'}),
-      storage:freeze({keys:()=>[...store.keys()],read:()=>store.get(REGISTRY)??null,remove:key=>{if(fault.key===key)return false;return store.delete(key);},write:text=>{store.set(REGISTRY,text);for(const listener of listeners)listener(REGISTRY);return true;}}),
+      storage:freeze({keys:()=>[...store.keys()],read:()=>store.get(REGISTRY)??null,remove:(key:string)=>{if(fault.key===key)return false;return store.delete(key);},write:(text:string)=>{store.set(REGISTRY,text);for(const listener of listeners)listener(REGISTRY);return true;}}),
       names:freeze({database:'sdmLocalAppDB.v1',directories:freeze(['study-director-assets-v2','study-director-backup-files-v1']),keys:freeze(['studyDirector.theme.v1','studyDirector.noteRescue.v1'])}),
-      platform:freeze({deleteDatabase:async name=>{events.databases.push(name);if(fault.database)throw new Error('QA profile database is blocked');return true;},listen:handler=>{listeners.add(handler);return ()=>listeners.delete(handler);},now:()=>clock,random:bytes=>(++counter).toString(16).padStart(bytes*2,'0'),reload:()=>{events.reloads+=1;},removeDirectory:async name=>{events.directories.push(name);if(fault.directory===name)throw new Error('QA profile directory deletion failed');}}),
+      platform:freeze({deleteDatabase:async (name:string)=>{events.databases.push(name);if(fault.database)throw new Error('QA profile database is blocked');return true;},listen:(handler:(key:string|null)=>void)=>{listeners.add(handler);return ()=>listeners.delete(handler);},now:()=>clock,random:(bytes:number)=>(++counter).toString(16).padStart(bytes*2,'0'),reload:()=>{events.reloads+=1;},removeDirectory:async (name:string)=>{events.directories.push(name);if(fault.directory===name)throw new Error('QA profile directory deletion failed');}}),
       limits:freeze({maxName:60})
     })}));
   }
@@ -117,7 +117,7 @@ function device(fault:Fault={}){
   let attempts=0;
   const collisionPage=createController(freeze({ports:freeze({
     scope:freeze({pattern,registryKey:REGISTRY,scope:'',separator:'~'}),
-    storage:freeze({keys:()=>[...d.store.keys()],read:()=>d.store.get(REGISTRY)??null,remove:key=>d.store.delete(key),write:text=>{d.store.set(REGISTRY,text);return true;}}),
+    storage:freeze({keys:()=>[...d.store.keys()],read:()=>d.store.get(REGISTRY)??null,remove:(key:string)=>d.store.delete(key),write:(text:string)=>{d.store.set(REGISTRY,text);return true;}}),
     names:freeze({database:'sdmLocalAppDB.v1',directories:freeze([]),keys:freeze([])}),
     platform:freeze({deleteDatabase:async()=>true,listen:()=>()=>{},now:()=>Date.parse(ana.createdAt),random:()=>{attempts++;return attempts===1?originalRandomTail:'deadbeef';},reload:()=>{},removeDirectory:async()=>true}),
     limits:freeze({maxName:60})
@@ -139,7 +139,7 @@ function device(fault:Fault={}){
   let attempts=0;
   const collisionPage=createController(freeze({ports:freeze({
     scope:freeze({pattern,registryKey:REGISTRY,scope:added.scope,separator:'~'}),
-    storage:freeze({keys:()=>[...d.store.keys()],read:()=>d.store.get(REGISTRY)??null,remove:key=>d.store.delete(key),write:text=>{d.store.set(REGISTRY,text);return true;}}),
+    storage:freeze({keys:()=>[...d.store.keys()],read:()=>d.store.get(REGISTRY)??null,remove:(key:string)=>d.store.delete(key),write:(text:string)=>{d.store.set(REGISTRY,text);return true;}}),
     names:freeze({database:'sdmLocalAppDB.v1',directories:freeze([]),keys:freeze([])}),
     platform:freeze({deleteDatabase:async()=>true,listen:()=>()=>{},now:()=>creationMs,random:()=>{attempts++;return attempts===1?scopeTail:'feedbeef';},reload:()=>{},removeDirectory:async()=>true}),
     limits:freeze({maxName:60})
