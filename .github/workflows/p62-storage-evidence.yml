@@ -47,6 +47,8 @@ on:
       - 'tests/helpers/verification/device-folder-storage.mts'
       - 'tests/helpers/verification/device-backup.mts'
       - 'tests/helpers/verification/folder-encryption.mts'
+      - 'tests/integration/backup/encryption.mjs'
+      - 'tests/helpers/verification/integration-encryption.mts'
       - 'tests/integration/backup/folder-encryption.mjs'
       - 'tests/integration/backup/device-backup.mjs'
       - 'tests/integration/backup/device-folder-storage.mjs'
@@ -473,6 +475,7 @@ jobs:
           tests/integration/app/ownership-hydration-fail-closed.mjs
           tests/unit/backup/mutation-coordinator.mjs
           tests/integration/backup/device-folder-storage.mjs
+          tests/integration/backup/encryption.mjs
           tests/integration/backup/folder-encryption.mjs
           tests/integration/attachments/attachment-archive.mjs
           tests/integration/attachments/attachment-storage-dedup.mjs

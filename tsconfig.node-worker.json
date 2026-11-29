@@ -23,6 +23,7 @@
     "tests/helpers/verification/portable-backup.mts",
     "tests/helpers/verification/current-canonical-roundtrip.mts",
     "tests/helpers/verification/integrity-continuation.mts",
-    "tests/helpers/verification/exports.mts"
+    "tests/helpers/verification/exports.mts",
+    "tests/helpers/verification/integration-encryption.mts"
   ]
 }
