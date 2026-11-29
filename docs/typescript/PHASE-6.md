@@ -1,6 +1,6 @@
 # Phase 6 · Typed tooling and the test-suite overhaul
 
-**P6.1 complete. P6.2 is in progress.** The [P6.0 baseline](P6-BASELINE.md) records the measured costs and outstanding failures. The [independently audited runtime baseline](REVIEW-P5-STAGE-2.md) is `66cffde8`. Convert remaining first-party tooling and tests and improve the tests as each owner is converted. Full application and device certification follows in Phase 7. F33 product behavior, deployed-data compatibility and SDVC1 are Phase 8 work.
+**P6.1 complete. P6.2 is in progress.** The [P6.0 baseline](P6-BASELINE.md) records the measured costs and outstanding failures. The [independently audited runtime baseline](REVIEW-P5-STAGE-2.md) is `66cffde8`. Convert remaining first-party tooling and tests and improve the tests as each owner is converted. Full application and device certification follows in Phase 7. F36 product behavior ([D-16](DECISIONS.md)), deployed-data compatibility and SDVC1 are Phase 8 work. The F33 test programme cited below is unchanged on F36. F36 added cases to owners this phase converts (`save-lane`, `mutation-coordinator`, `application-outcomes`); keep converted owners able to take those cases, which Phase 8 ports with their fixes.
 
 ## Intake and design review
 
