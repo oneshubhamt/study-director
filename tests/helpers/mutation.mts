@@ -24,6 +24,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'reflection-skips-ended-session',file:'source/core/review.ts',find:'    if(!reviewHasStudyDay())return null;\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'reflection-waits-for-session-hold',file:'source/core/review.ts',find:'    await sessionWritesHeld();\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'update-lease-leaves-with-page',file:'source/core/mutation-coordinator.ts',find:'      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;',replace:'      state.leaving=true;return true;',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
+  Object.freeze({id:'continue-here-retries-after-catch-up',file:'source/core/session-actions.ts',find:"    if(errorCodeOf(error)!=='SESSION_CONTINUE_SYNC_REQUIRED')throw error;",replace:'    throw error;',tests:Object.freeze(['tests/integration/app/previous-day-convergence.mjs'])}),
   Object.freeze({id:'handoff-decides-from-settled-copy',file:'source/core/session-handoff.ts',find:'      requested=settledHere;localBefore=settledHere;\n',replace:'',tests:Object.freeze(['tests/integration/app/session-handoff-runtime.mjs'])}),
   Object.freeze({id:'update-lease-leaves-during-release',file:'source/core/mutation-coordinator.ts',find:"      if(!state||state.kind!==String(kind||''))return false;",replace:"      if(!state||state.phase==='retired'||state.kind!==String(kind||''))return false;",tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
   Object.freeze({id:'lease-renewal-respects-leaving',file:'source/core/mutation-coordinator.ts',find:'        if(state.leaving)return;\n',replace:'',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
@@ -227,6 +228,9 @@ const witnesses:Readonly<Record<string,readonly string[]>>={
   ],
   "update-lease-leaves-with-page": [
     "assert.equal(f.lease(),null,'leaving the page drops its lease at once');"
+  ],
+  "continue-here-retries-after-catch-up": [
+    "assert.equal(syncs,1,"
   ],
   "handoff-decides-from-settled-copy": [
     "assert.equal(moved?.session?.runningOn,LOCAL,'the handoff completes in one press');"

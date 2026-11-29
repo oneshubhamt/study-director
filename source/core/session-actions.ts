@@ -331,6 +331,27 @@ async function transferSessionOwnershipHere(session:ActiveSession,{onStep,prerea
   if(!ports.SessionHandoffRuntime)throw new Error('Session handoff runtime is unavailable.');
   return ports.SessionHandoffRuntime.transferHere(session,{...(onStep?{onStep}:{}),preread,...(assertOrigin?{assertOrigin}:{})});
 }
+// Continue Here sometimes has to bring in the other device's latest first:
+// this device cannot prove that the other device only added to its copy (it
+// was closed before it recorded what it last shared, say). It then runs a
+// normal sync and tries once more under the same consent, provided the session
+// is still today's and still runs on the device the person agreed to take it
+// from. A second shortfall stops with the usual message.
+async function transferAfterCatchUp(session:ActiveSession,{preread,assertOrigin}:{preread:Promise<unknown>|null;assertOrigin:()=>void}){
+  const onStep=(text:string)=>setSessionHandoff(text);
+  try{return await transferSessionOwnershipHere(session,{onStep,preread,assertOrigin});}
+  catch(error){
+    if(errorCodeOf(error)!=='SESSION_CONTINUE_SYNC_REQUIRED')throw error;
+    assertOrigin();setSessionHandoff('Bringing in the other device’s latest…');
+    const synced=await ports.BackupProviderRuntime.syncRepositoryProvider('google-drive',{assertOrigin});assertOrigin();
+    if(!synced||typeof synced!=='object'||('cancelled' in synced&&synced.cancelled===true))throw error;
+    const loaded=await ports.ActiveSessionRuntime.load(),current=loaded&&loaded.value||null;assertOrigin();
+    if(!current||current.date!==session.date||current.runningOn!==session.runningOn||!sessionFromElsewhere(current))throw error;
+    setSessionHandoff('Moving the session here…');
+    return transferSessionOwnershipHere(current,{onStep,preread:null,assertOrigin});
+  }
+}
+function errorCodeOf(error:unknown){return String(error&&typeof error==='object'&&'code' in error?error.code:'');}
 function setSessionHandoff(step='',error=''){
   state.sessionHandoff={step:String(step||''),error:String(error||'')};
   updateSessionControls();
@@ -345,7 +366,7 @@ function sessionProgressSummary(session:ActiveSession|null){
   return {block:current?shortTaskLabel({...current.task,id:current.id}):'',done:rows.filter(finished).length,total:rows.length};
 }
 function sessionHandoffProblem(error:unknown){
-  const code=String(error&&typeof error==='object'&&'code' in error?error.code:'');
+  const code=errorCodeOf(error);
   if(navigator.onLine===false)return 'You’re offline. Connect to the internet, then try again.';
   if(code==='SESSION_CONTINUE_BUSY')return 'Google Drive is busy with another backup or restore. Try again in a moment.';
   if(code==='SESSION_CONTINUE_NOT_CONNECTED')return 'Google Drive isn’t connected. Sign in from your profile, then try again.';
@@ -382,7 +403,7 @@ async function continueSessionHere(origin?:()=>void):Promise<boolean>{
     // From here Execute shows the session moving here; its timer starts only
     // once Google Drive confirms the claim.
     state.sessionMovingHere=session;setSessionHandoff('Moving the session here…');
-    const moved=await transferSessionOwnershipHere(session,{onStep:text=>setSessionHandoff(text),preread,assertOrigin});
+    const moved=await transferAfterCatchUp(session,{preread,assertOrigin});
     assertOrigin();setSessionHandoff('Starting here…');
     if(moved.previous.status==='suspended')return restoreSuspendedTodaySession(assertOrigin);
     // The timer runs here now: Resume, as Restore Session plays.

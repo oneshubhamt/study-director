@@ -34,7 +34,7 @@ export interface SessionActionInput{
   ReviewEditor:{persistenceCommitted():unknown;persistenceFailed(error:unknown):unknown};
   ReviewView:{refresh(options:{force:boolean}):unknown};
   SessionLifecycle:SessionCoordinator;StartupLifecycle:{status():{fullyInitialized:boolean}};
-  BackupProviderRuntime:{connected(providerId:string):boolean};InstallationIdentity:{getId():string};KeptVersions:{review():unknown};
+  BackupProviderRuntime:{connected(providerId:string):boolean;syncRepositoryProvider(providerId:string,options:{assertOrigin:()=>void}):Promise<unknown>};InstallationIdentity:{getId():string};KeptVersions:{review():unknown};
   markStorageHealthError(source:string,message:string):unknown;markStorageHealthOk(source:string):unknown;
   refreshStorageFallbackWarning():unknown;setPlanStatus(message:string,tone?:PlanTone):unknown;prettyDate(date:string):string;
   notifyBackupChange(change:{urgent:boolean;reason:string}):unknown;

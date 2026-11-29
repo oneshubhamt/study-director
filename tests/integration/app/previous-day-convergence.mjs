@@ -31,7 +31,7 @@ function prepare(current,{covered=false,choice=null,changeDuringChoice=false}={}
     updateExecuteSessionStatus(){},refreshExecuteIdleDisplay(){},updateSessionControls(){},scheduleSyncStatus(){},goTab(){},appCanMutate:()=>true,ownershipRevision:()=>1,
     storageHealthTime:x=>x,deviceName:()=>'',navigator:{onLine:true},SessionLifecycle:{revision:1},clearCanonicalSessionAfterSavedDay:async({expectedCanonical,assertOrigin})=>{assertOrigin();assert.deepEqual(expectedCanonical,stored);clears++;stored=null;}
   };
-  return {controller:SessionActions.createController(ports),ports,state,events,counts:()=>({applies,claims,clears,restores,exclusive}),chosen:()=>chosen};
+  return {controller:SessionActions.createController(ports),ports,state,events,counts:()=>({applies,claims,clears,restores,exclusive}),chosen:()=>chosen,setStored:value=>{stored=clone(value);},stored:()=>clone(stored)};
 }
 for(const status of ['active','suspended'])for(const owner of ['inst_here','inst_other']){
   const old=session(status,owner),fixture=prepare(old);
@@ -232,5 +232,29 @@ for(const mode of ['previous','active']){
   assert.equal(trial.events.some(event=>event[0]==='rollover'),mode!=='previous');
 }
 
+// Continue Here that first needs the other device's latest (this device could
+// not prove that the other only added to its copy) syncs, then tries once
+// more under the same consent while the session still runs on that device.
+for(const after of ['same-owner','third-device','sync-cancelled']){
+  const remote=session('active','inst_other',today),newer={...remote,revision:9,snapshot:{...remote.snapshot,contentRevision:9}};
+  const fixture=prepare(remote),transferred=[];let syncs=0;
+  const controller=SessionActions.createController({...fixture.ports,
+    BackupProviderRuntime:{connected:()=>true,syncRepositoryProvider:async(id,options)=>{
+      assert.equal(id,'google-drive');options.assertOrigin();syncs++;
+      if(after==='sync-cancelled')return {cancelled:true,reason:'busy'};
+      fixture.setStored(after==='third-device'?{...newer,runningOn:'inst_third'}:newer);return {cancelled:false};
+    }},
+    SessionHandoffRuntime:{...fixture.ports.SessionHandoffRuntime,transferHere:async value=>{
+      transferred.push(value.revision);
+      if(transferred.length===1)throw Object.assign(new Error('Today’s shared session has newer study content that must be reconciled before ownership can move.'),{code:'SESSION_CONTINUE_SYNC_REQUIRED'});
+      fixture.setStored({...value,runningOn:'inst_here'});return {previous:value,session:fixture.stored()};
+    }}
+  });
+  await controller.continueSessionHere();
+  assert.equal(syncs,1,`${after}: the handoff brings in the other device's latest once`);
+  if(after==='same-owner')assert.deepEqual(transferred,[7,9],'and moves the session it brought in, in the same press');
+  else assert.deepEqual(transferred,[7],`${after}: no second attempt without the same session from the same device`);
+}
+
 console.log(JSON.stringify({status:'PASS',suite:'previous-day-convergence',
-  scenarios:'previous-day routing, remote ownership, stored review actions, stale decisions, strict discard, save notice convergence, captured evidence'}));
+  scenarios:'continue here after catch-up sync, previous-day routing, remote ownership, stored review actions, stale decisions, strict discard, save notice convergence, captured evidence'}));
