@@ -182,6 +182,7 @@
     "tests/helpers/verification/repository-retention.mts",
     "tests/helpers/verification/recovery-takeover.mts",
     "tests/helpers/verification/complete-library.mts",
-    "tests/helpers/verification/sync-status.mts"
+    "tests/helpers/verification/sync-status.mts",
+    "tests/browser/exports/exports.mts"
   ]
 }
