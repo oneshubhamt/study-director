@@ -159,6 +159,8 @@ on:
       - 'tests/helpers/verification/cold-start-drive-recovery.mts'
       - 'tests/integration/storage/largefile-behavior.mjs'
       - 'tests/helpers/verification/largefile-behavior.mts'
+      - 'tests/integration/storage/integrity-continuation.mjs'
+      - 'tests/helpers/verification/integrity-continuation.mts'
       - 'tests/unit/backup/sync-status.mjs'
       - 'tests/helpers/verification/sync-status.mts'
       - 'tests/unit/backup/reconciliation.mjs'
@@ -489,6 +491,7 @@ jobs:
           tests/integration/backup/portable-backup.mjs
           tests/unit/backup/managed-recovery.mjs
           tests/integration/storage/largefile-behavior.mjs
+          tests/integration/storage/integrity-continuation.mjs
           tests/unit/backup/sync-status.mjs
           tests/unit/backup/reconciliation.mjs
           tests/unit/storage/profiles.mjs
