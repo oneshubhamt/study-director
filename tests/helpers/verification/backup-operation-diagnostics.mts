@@ -1,14 +1,14 @@
 import type {BackupDiagnosticsModule} from '../../../source/core/backup-operation-diagnostics.ts';
 import type {LifecycleModule} from '../../../types/lifecycle.ts';
-import {registeredExports} from '../registered-exports.mts';
+import {registeredModule} from '../registered-exports.mts';
 import {jsonObject,jsonArray} from './read-verification.mts';
 import {readScript} from '../../../build/source-script.mts';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 for(const file of ['source/core/internal.ts','source/core/operation-lifecycle.ts','source/core/backup-operation-diagnostics.ts'])vm.runInThisContext(readScript(file),{filename:file});
-const lifecycle=registeredExports(globalThis,'operation-lifecycle') as LifecycleModule;
-const DiagnosticsModule=registeredExports(globalThis,'backup-operation-diagnostics',Object.freeze({lifecycle})) as BackupDiagnosticsModule;
+const lifecycle=registeredModule<LifecycleModule>(globalThis,'operation-lifecycle',{format:'study-director.operation-lifecycle',contractVersion:1});
+const DiagnosticsModule=registeredModule<BackupDiagnosticsModule>(globalThis,'backup-operation-diagnostics',{format:'study-director.backup-operation-diagnostics-module',contractVersion:1},Object.freeze({lifecycle}));
 const freeze=Object.freeze;
 let now=Date.parse('2026-09-25T12:00:00.000Z'),stored='';
 const storage=freeze({read:()=>stored,write:(value:string)=>(stored=String(value),true)});

@@ -1,5 +1,5 @@
 import type {LaneInput,SaveLaneModule,SaveState} from '../../../types/pilot.ts';
-import {registeredExports} from '../registered-exports.mts';
+import {registeredModule} from '../registered-exports.mts';
 import {readRuntimeSource} from '../../helpers/runtime-source.mts';
 import {readScript} from '../../../build/source-script.mts';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ const clock=createFakeClock('2026-10-05T10:00:00.000Z');
 const context=vm.createContext({console,Promise,Object,Symbol,Error,TypeError,String,Number,Math,Array,Set,Map,WeakMap,JSON,setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout,queueMicrotask});
 vm.runInContext(readRuntimeSource('source/core/internal.ts'),context,{filename:'source/core/internal.ts'});
 vm.runInContext(readScript('source/core/save-lane.ts'),context,{filename:'source/core/save-lane.ts'});
-const SaveLane=registeredExports(context,'save-lane') as SaveLaneModule;
+const SaveLane=registeredModule<SaveLaneModule>(context,'save-lane',{format:'study-director.save-lane-module',contractVersion:1});
 const settle=()=>clock.drainMicrotasks(32);
 function lane<T>(write:LaneInput<T,void>['write']){
   const states:string[]=[];
