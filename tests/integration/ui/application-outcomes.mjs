@@ -7,6 +7,8 @@ import {createNotifications} from '../../helpers/notifications.mjs';
 const html=readHostHtml(),review=readRuntimeSource('source/core/review.ts'),library=readRuntimeSource('source/core/library.ts'),hostMain=readRuntimeSource('source/host/main.ts');
 const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};};
 const noop=()=>{};
+// The real hold that Save Today and the rollover put on the session's writes.
+const sessionWriteHold=review.slice(review.indexOf('function holdSessionWrites(){'),review.indexOf('function sessionWritesHeld()'));
 
 // The actual delegated input table must pass the original validated rich-input
 // Event inside ReviewSaveOptions, not treat the Event itself as the options bag.
@@ -53,10 +55,10 @@ const noop=()=>{};
 // locally committed record was not saved, or emit a success followed by failure.
 {
   const {coordinator,port}=createNotifications('review');let failCommit=false,failCommittedReadback=false,failFollowup=true,failAck=false,failClear=false,failCheckpoint=false,acknowledged=0,clears=0,checkpoints=0,expectBlockedAtCommit=false;
-  const context={notifications:port,saveDayInProgress:false,rolloverSaveInProgress:false,captureStudySaveOrigin:()=>()=>{},assertCheckpointCurrent:noop,activeSessionPersistenceBlocked:false,reviewHasStudyDay:()=>true,saveReflectionOnlyRecord:noop,appCanMutate:()=>true,document:{querySelector:()=>({})},setStatus:noop,SessionEvidenceGateway:{snapshot:()=>({date:'2026-09-30'})},todayISO:()=> '2026-09-30',PracticePacer:{finalizeForDayClose:noop},captureTodayState:noop,
+  const context={freeze:Object.freeze,sessionWriteHold:null,notifications:port,saveDayInProgress:false,rolloverSaveInProgress:false,captureStudySaveOrigin:()=>()=>{},assertCheckpointCurrent:noop,activeSessionPersistenceBlocked:false,reviewHasStudyDay:()=>true,saveReflectionOnlyRecord:noop,appCanMutate:()=>true,document:{querySelector:()=>({})},setStatus:noop,SessionEvidenceGateway:{snapshot:()=>({date:'2026-09-30'})},todayISO:()=> '2026-09-30',PracticePacer:{finalizeForDayClose:noop},captureTodayState:noop,
     flushFinalActiveSessionCheckpoint:async()=>{assert.equal(context.activeSessionPersistenceBlocked,false,'final checkpoint must run before later Active Session writes are blocked');checkpoints++;if(failCheckpoint)throw new Error('checkpoint unavailable');return {date:'2026-09-30',snapshot:{contentRevision:1}};},
     ReviewView:{refresh:()=>({evidence:{date:'2026-09-30'}}),sync:noop},commitDailyRecord:async()=>{assert.equal(context.activeSessionPersistenceBlocked,expectBlockedAtCommit,'close paths block only after the verified checkpoint');if(failCommit)throw new Error('disk full');if(failCommittedReadback)throw Object.assign(new Error('read-back unavailable'),{code:'DAILY_RECORD_COMMITTED_UNVERIFIED'});return {doc:{sourceRevision:'r1'},rec:{date:'2026-09-30'}};},markStorageHealthTimestamp:noop,stopTimerExecution:noop,cancelPendingLiveDraftSave:noop,clearCanonicalSessionAfterSavedDay:async()=>{if(failClear)throw new Error('session close failed');clears++;},acknowledgeSavedStudyDay:async()=>{if(failAck)throw new Error('acknowledgement write failed');acknowledged++;},clearSaveReminder:noop,refreshLibraryAfterSave:async()=>{if(failFollowup)throw new Error('refresh unavailable');},prettyDate:v=>v,durationLabel:()=>'',displayPercent:()=>'',syncReviewSurfaceMode:noop,errorMessage:error=>String(error?.message||error),errorCode:error=>String(error?.code||'')};
-  vm.createContext(context);vm.runInContext(review.slice(review.indexOf('async function saveDayRecord('),review.indexOf('/* ROLLOVER SAVE ORCHESTRATION */')),context);
+  vm.createContext(context);vm.runInContext(sessionWriteHold+review.slice(review.indexOf('async function saveDayRecord('),review.indexOf('/* ROLLOVER SAVE ORCHESTRATION */')),context);
   assert.equal(await context.saveDayRecord(),false);
   let event=coordinator.readEvent('review','save-study-day');assert.equal(event.outcome,'local-save-completed');assert.match(event.message,/canonical storage.*follow-up/i);assert.equal(coordinator.eventStatus().toasts.length,1);
   failFollowup=false;assert.equal(await context.saveDayRecord(),true);event=coordinator.readEvent('review','save-study-day');assert.equal(event.lifecycle,'succeeded');assert.equal(event.persistent,false);
@@ -149,7 +151,8 @@ const noop=()=>{};
   })}));
   context.runLifecycle=(...args)=>lifecycle.run(...args);
   const start=review.indexOf('/* ROLLOVER SAVE ORCHESTRATION */'),end=review.indexOf('function reviewRichInputPlain(',start);
-  vm.runInContext(review.slice(start,end),context);
+  context.freeze=Object.freeze;context.sessionWriteHold=null;
+  vm.runInContext(sessionWriteHold+review.slice(start,end),context);
   assert.equal(await context.handleStudyDayRollover(),false);
   assert.ok(events.indexOf('commit')<events.indexOf('clear'),'Saved Day commits before final session retirement');
   assert.equal(events.includes('reset'),false,'runtime reset must not run after a failed canonical clear');
@@ -498,4 +501,34 @@ const noop=()=>{};
   assert.deepEqual(syncStates,[['alpha','conflict']],'old conflict settlement must not publish a synced state for the new note');
 }
 
-console.log(JSON.stringify({status:'PASS',suite:'application-outcomes',checks:['OS duplicate and recurrence','permission reversal and superseded delivery','committed save versus follow-up failure','verified final Active Session checkpoint ordering','awaited active-Review lifecycle flush','failed rollover stays on surviving session/date','validated rich-input Event reaches Review save options','date-stable reflection baseline','reflection commit versus Library refresh failure','note binding ownership/id fences and Plan partial failure','P5.6B stale Saved-Day read fence','P5.6B summary refresh failure containment','untouched Reflection writer settlement','failure resolution and recurrence','scoped cancellation and stale callbacks','local-save priority','export cancellation/failure/verification outcomes','P5.7B kept-version generation/convergence fencing','P5.6 rich-editor conflict rebind fencing']}));
+// A reflection write queued for today's session writes nothing once that
+// session has ended (saved, discarded or closed elsewhere): writing a session
+// then would fail on every retry, or bring the closed session back. While Save
+// Today or the rollover holds the session's writes, the write waits for the
+// hold instead of failing (F36 a43281f, c34e939).
+{
+  let studyDay=true,result={ok:true},writes=0;
+  const context={reviewHasStudyDay:()=>studyDay,writeLiveDraftNow:async()=>{writes++;return result;},freeze:Object.freeze,activeSessionPersistenceBlocked:false,sessionWriteHold:null};
+  vm.createContext(context);vm.runInContext(review.slice(review.indexOf('function holdSessionWrites(){'),review.indexOf('function reflectionLaneState(')),context);
+  const write=()=>context.writeReflection({mode:'session',date:'2026-11-26',reflection:'typed during the save'});
+  const turns=async(count=8)=>{for(let i=0;i<count;i++)await new Promise(resolve=>setImmediate(resolve));};
+  assert.equal(await write(),result,'a running session is written');assert.equal(writes,1);
+  result=null;await assert.rejects(write(),/session could not be saved/,'a refused write still fails while the session runs');
+  studyDay=false;result={ok:true};assert.equal(await write(),null,'an ended session has nothing to write');assert.equal(writes,2,'and no session write is attempted');
+
+  studyDay=true;
+  context.holdSessionWrites();context.holdSessionWrites();
+  assert.equal(context.activeSessionPersistenceBlocked,true,'the hold blocks the session writes');
+  let settled=false;const afterFailedSave=write().then(value=>{settled=true;return value;});
+  await turns();
+  assert.equal(settled,false,'a held write waits');assert.equal(writes,2,'and writes nothing meanwhile');
+  context.releaseSessionWrites();
+  assert.equal(context.activeSessionPersistenceBlocked,false,'one release ends a hold taken twice');
+  assert.equal(await afterFailedSave,result,'the save failed, so the session is still there: the reflection is written');assert.equal(writes,3);
+
+  context.holdSessionWrites();const afterClosingSave=write();
+  await turns();studyDay=false;context.releaseSessionWrites();
+  assert.equal(await afterClosingSave,null,'the save closed the session: nothing to write, and no failure');assert.equal(writes,3,'no session write is attempted');
+  assert.equal(context.sessionWritesHeld(),null,'no hold is left behind');
+}
+console.log(JSON.stringify({status:'PASS',suite:'application-outcomes',checks:['ended session writes nothing','a held session write waits','OS duplicate and recurrence','permission reversal and superseded delivery','committed save versus follow-up failure','verified final Active Session checkpoint ordering','awaited active-Review lifecycle flush','failed rollover stays on surviving session/date','validated rich-input Event reaches Review save options','date-stable reflection baseline','reflection commit versus Library refresh failure','note binding ownership/id fences and Plan partial failure','P5.6B stale Saved-Day read fence','P5.6B summary refresh failure containment','untouched Reflection writer settlement','failure resolution and recurrence','scoped cancellation and stale callbacks','local-save priority','export cancellation/failure/verification outcomes','P5.7B kept-version generation/convergence fencing','P5.6 rich-editor conflict rebind fencing']}));

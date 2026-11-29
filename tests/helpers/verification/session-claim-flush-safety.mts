@@ -93,10 +93,10 @@ function fixture(options:FixtureOptions={}){
   const host=readRuntimeSource('source/host/main.ts');
   assert.match(host,/writeCanonicalNow:\(operation,options\)=>requireActiveSessionRuntime\(\)\.writeCanonicalNow\(operation,options\),writeLiveDraftNow/u);
   const review=readRuntimeSource('source/core/review.ts');
-  assert.match(review,/await flushFinalActiveSessionCheckpoint\('saving the Study Day Active Session checkpoint',assertOrigin\);\s*if\(closesSession\)activeSessionPersistenceBlocked=true/u);
-  assert.match(review,/await flushFinalActiveSessionCheckpoint\('saving the rollover Active Session checkpoint',assertOrigin\);[\s\S]*?await runLifecycle\('study-day-rollover'[\s\S]*?activeSessionPersistenceBlocked=true/u);
+  assert.match(review,/await flushFinalActiveSessionCheckpoint\('saving the Study Day Active Session checkpoint',assertOrigin\);\s*if\(closesSession\)holdSessionWrites\(\);/u);
+  assert.match(review,/await flushFinalActiveSessionCheckpoint\('saving the rollover Active Session checkpoint',assertOrigin\);[\s\S]*?await runLifecycle\('study-day-rollover'[\s\S]*?holdSessionWrites\(\);/u);
   assert.equal((review.match(/clearCanonicalSessionAfterSavedDay\(\{expectedCanonical:checkpoint,assertOrigin:check\}\)/gu)||[]).length,2,'both closing paths use the original verified checkpoint');
-  assert.doesNotMatch(review,/activeSessionPersistenceBlocked=true;\s*stopTimerExecution\(\);\s*cancelPendingLiveDraftSave\(\)/u);
+  assert.doesNotMatch(review,/(?:activeSessionPersistenceBlocked=true|holdSessionWrites\(\));\s*stopTimerExecution\(\);\s*cancelPendingLiveDraftSave\(\)/u,'Save Today holds session writes only after its verified final checkpoint');
 }
 
 // Saved-Day acknowledgement advances the session receipt only after the strict
@@ -138,7 +138,8 @@ function fixture(options:FixtureOptions={}){
 {
   const source=readRuntimeSource('source/core/review.ts');
   const take=(start:string,end:string)=>{const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a,start);return source.slice(a,b);};
-  const code=take('function captureStudySaveOrigin(){','function projectDailyRecord(')
+  const code=take('function holdSessionWrites(){','function sessionWritesHeld()')
+    +take('function captureStudySaveOrigin(){','function projectDailyRecord(')
     +take('async function commitDailyRecord(','async function saveReflectionOnlyRecord(')
     +take('async function saveDayRecord(','/* ROLLOVER SAVE ORCHESTRATION */')
     +take('function hasSaveableStudyDay(){','function reviewRichInputPlain(')
@@ -169,7 +170,7 @@ function fixture(options:FixtureOptions={}){
       markStorageHealthTimestamp(){},clearSaveReminder(){},setSessionPanelMode(){},refreshPlanAfterSessionReset(){},setPlanStatus(){},refreshStorageFallbackWarning(){},
       markDayContentSaved(){},notifyUser(){},syncReviewSurfaceMode(){},setStatus(){},prettyDate:(x:string)=>x,durationLabel:()=>'',displayPercent:()=>'',errorMessage:(e:unknown)=>String(errorField(e,'message')||e),errorCode:(e:unknown)=>String(errorField(e,'code')||''),
       notifications:{begin:()=>({finish:(kind:unknown,message:unknown)=>events.push([kind,message])})},AppDiagnostics:{capture(){}},
-      saveDayInProgress:false,rolloverSaveInProgress:false,activeSessionPersistenceBlocked:false
+      saveDayInProgress:false,rolloverSaveInProgress:false,activeSessionPersistenceBlocked:false,sessionWriteHold:null
     });
     vm.runInContext(code,context);
     const run=async()=>rollover?method(context,'handleStudyDayRollover')():method(context,'saveDayRecord')({closeSession:close});

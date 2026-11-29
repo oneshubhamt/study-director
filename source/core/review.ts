@@ -131,6 +131,9 @@ const createModule=():ReviewModuleContract=>{
     let rolloverSaveInProgress=false;
     let saveDayInProgress=false;
     let activeSessionPersistenceBlocked=false;
+    // While Save Today or the day's rollover holds the session's writes, a
+    // reflection write waits for the hold to end instead of failing (F36).
+    let sessionWriteHold:Readonly<{ended:Promise<void>;release:()=>void}>|null=null;
     let currentReview:Readonly<ReviewCurrentState>=freeze({date:'',reflection:'',studyQuality:null,unfinished:''});
     let persistedReview:Readonly<ReviewState>=freeze({date:'',reflection:'',studyQuality:null});
     let reflectionOnlyState:Readonly<{date:string;canonical:string;recordKind:string|null}>=freeze({date:'',canonical:'',recordKind:null});
@@ -298,8 +301,32 @@ function reflectionLibraryFollowup(date:string){
     (error:unknown)=>{AppDiagnostics.capture('review.reflection-library-refresh',error,'warn');return error;}
   );
 }
+// Save Today and the day's rollover hold the session's writes while they take
+// the session into a Saved Day. A reflection write that comes meanwhile waits
+// for the hold to end: it then writes if the session is still there (the save
+// failed, so the reflection stays safe in the session) and has nothing to write
+// if the save closed it. Failing at once showed "Save failed" and left a
+// failure behind (F36).
+function holdSessionWrites(){
+  activeSessionPersistenceBlocked=true;
+  if(sessionWriteHold)return;
+  let release:()=>void=()=>{};
+  const ended=new Promise<void>(resolve=>{release=resolve;});
+  sessionWriteHold=freeze({ended,release});
+}
+function releaseSessionWrites(){
+  activeSessionPersistenceBlocked=false;
+  const hold=sessionWriteHold;sessionWriteHold=null;hold?.release();
+}
+function sessionWritesHeld(){return sessionWriteHold?.ended??null;}
+// Today's reflection saves into the session while the day has one. A session
+// write whose session has since ended (saved, discarded or closed elsewhere)
+// has nothing to write: the reflection went with that end, and writing a
+// session now would fail on every retry or bring the closed one back (F36).
 async function writeReflection(pending:ReviewReflectionPending,options:Readonly<{backupCapture?:boolean}>={}){
   if(pending.mode==='session'){
+    await sessionWritesHeld();
+    if(!reviewHasStudyDay())return null;
     const result=await writeLiveDraftNow({markChanged:false,backupCapture:pending.backupCapture||options.backupCapture===true});
     if(!result||result.ok!==true)throw result&&result.error||new Error('the session could not be saved');
     return result;
@@ -604,7 +631,7 @@ async function saveDayRecord(options:Readonly<{closeSession?:boolean}>={}){
     PracticePacer.finalizeForDayClose();
     captureTodayState();
     const checkpoint=await flushFinalActiveSessionCheckpoint('saving the Study Day Active Session checkpoint',assertOrigin);
-    if(closesSession)activeSessionPersistenceBlocked=true;
+    if(closesSession)holdSessionWrites();
     const check=()=>{assertOrigin();if(closesSession)assertCheckpointCurrent(checkpoint,checkpoint.date);};
     check();
     const metrics=ReviewView.refresh({includeRecords:true,force:true});
@@ -637,7 +664,7 @@ async function saveDayRecord(options:Readonly<{closeSession?:boolean}>={}){
     const committedLocally=!!committed||errorCode(e)==='DAILY_RECORD_COMMITTED_UNVERIFIED';
     notice.finish('failed',(committedLocally?'Study Day reached canonical storage; final verification or follow-up did not complete. Keep this tab open and review the saved record. ':'Could not save this Study Day. Keep this tab open and retry after storage recovers. ')+errorMessage(e),{title:committedLocally?'Study Day saved; follow-up needs attention':'Study Day not saved',outcome:committedLocally?'local-save-completed':'local-save-failed'});
     return false;
-  }finally{activeSessionPersistenceBlocked=false;saveDayInProgress=false;syncReviewSurfaceMode();}
+  }finally{releaseSessionWrites();saveDayInProgress=false;syncReviewSurfaceMode();}
   return true;
 }
 /* ROLLOVER SAVE ORCHESTRATION */
@@ -665,7 +692,7 @@ async function handleStudyDayRollover(){
   cancelPendingLiveDraftSave();
   rolloverSaveInProgress=true;
   const endedDate=SessionState.studyDate;
-  if(!endedDate){activeSessionPersistenceBlocked=false;rolloverSaveInProgress=false;return false;}
+  if(!endedDate){releaseSessionWrites();rolloverSaveInProgress=false;return false;}
   const rolloverState:{savedDay:null|{date:string;revision:number}}={savedDay:null};
   try{
     const saveable=hasSaveableStudyDay();let checkpoint:ActiveSession|null=null;
@@ -690,7 +717,7 @@ async function handleStudyDayRollover(){
       // Freeze further Active Session writes only for the authoritative
       // Saved-Day commit / session-retirement window.
       const check=()=>{assertOrigin(1);assertCheckpointCurrent(checkpoint,endedDate);};
-      check();activeSessionPersistenceBlocked=true;
+      check();holdSessionWrites();
       if(saveable){
         const evidence=SessionEvidenceGateway.snapshot({includeRecords:true});
         if(evidence.date!==endedDate)throw new Error('The rollover evidence belongs to another study day.');
@@ -726,7 +753,7 @@ async function handleStudyDayRollover(){
     return false;
   }finally{
     rolloverSaveInProgress=false;
-    activeSessionPersistenceBlocked=false;
+    releaseSessionWrites();
   }
 }
 

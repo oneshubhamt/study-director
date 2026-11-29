@@ -34,7 +34,8 @@ registry.define('save-lane',1,()=>{
     const label=String(input.label||'Changes'),write=input.write,onState=input.onState,{setTimeout,clearTimeout}=environment;
     // timer: the next automatic write (now, or after a failed write's pause).
     // cooling: the pause after a write starts, during which new values wait.
-    let timer=0,cooling=0,pending=false,value: T | undefined,sequence=0,tail: Promise<R | void>=Promise.resolve(),attempt=0,lastError: unknown=null,writing=0;
+    // dropped: values taken before this sequence were cancelled.
+    let timer=0,cooling=0,pending=false,value: T | undefined,sequence=0,dropped=0,tail: Promise<R | void>=Promise.resolve(),attempt=0,lastError: unknown=null,writing=0;
     function arm(delay: number){if(timer)clearTimeout(timer);timer=setTimeout(()=>{timer=0;void flush().catch(()=>{});},delay);}
     function report(state: SaveState,error: unknown=null){try{onState(state,error);}catch{}}
     // Starts the next automatic write when nothing holds it back.
@@ -59,7 +60,13 @@ registry.define('save-lane',1,()=>{
         if(!pending&&!writing)report('saved');else wake();
         return result;
       },(error: unknown)=>{
-        writing--;lastError=error;
+        writing--;
+        // A cancelled value is no longer this lane's to save: its failure is
+        // not recorded, reported or retried, and later flushes and settles do
+        // not see it (F36). The caller that asked for this write still learns
+        // that it failed, so a rebind never turns a failed save into success.
+        if(taken<dropped){wake();throw error;}
+        lastError=error;
         // Only a value nothing has replaced is retried after a pause. A newer
         // value keeps its own timing.
         // attempt starts at zero and increments; this index is clamped to the nonempty tuple.
@@ -69,8 +76,11 @@ registry.define('save-lane',1,()=>{
       });
       return tail;
     }
-    // Drops the pending value; a write already running is not retried.
-    function cancel(){if(timer)clearTimeout(timer);if(cooling)clearTimeout(cooling);timer=0;cooling=0;pending=false;value=undefined;attempt=0;sequence++;}
+    // Drops the pending value; a write already running is not retried. The
+    // dropped value's failure goes with it, so a later flush or settle does
+    // not fail on a value nobody is saving any more (F36: Save Today dropped a
+    // refused reflection write, and its failure kept Review from being left).
+    function cancel(){if(timer)clearTimeout(timer);if(cooling)clearTimeout(cooling);timer=0;cooling=0;pending=false;value=undefined;attempt=0;sequence++;dropped=sequence;lastError=null;tail=tail.catch(()=>{});}
     return freeze({
       schedule,flush,cancel,
       pending:()=>pending,writing:()=>writing>0,

@@ -22,7 +22,7 @@ function makeHarness(options={}){
   let lifecycleStatus={...baseStatus(),...(options.lifecycle||{})},backupBusy=!!options.backupBusy,providerBusy=!!options.providerBusy;
   let timerLive=!!options.timerLive,timerPaused=!!options.timerPaused,pacerRunning=!!options.pacerRunning,tasks=options.tasks??[];
   let mutation={active:'',foreign:false,recoveryFault:'',...(options.mutation||{})},session={ready:true,transitioning:false,revision:1,...(options.session||{})};
-  const calls={pause:0,pacer:0,backup:0,backupMessage:'',apply:0,check:0,lock:0,providerRelease:0,settleMutation:0,exclusive:0,diary:0,plan:0,review:0,live:0,notes:0,deletions:0,project:0,foreground:0,captures:[],localWrites:0};
+  const calls={pause:0,pacer:0,backup:0,backupMessage:'',apply:0,check:0,lock:0,providerRelease:0,settleMutation:0,exclusive:0,diary:0,plan:0,review:0,live:0,notes:0,deletions:0,project:0,foreground:0,leave:0,captures:[],localWrites:0};
   const elements=new Map([['pwa-update-control',node()],['pwa-update-apply',node('button')],['pwa-update-message',node()]]);
   const listeners={document:new Map(),window:new Map()};
   const document={
@@ -30,7 +30,7 @@ function makeHarness(options={}){
     createElement:tag=>node(tag),getElementById:id=>elements.get(id)||null,querySelector:()=>null,
     addEventListener:(type,fn)=>listeners.document.set(type,fn)
   };
-  const window={addEventListener:(type,fn)=>listeners.window.set(type,fn),removeEventListener(){},};
+  const window={addEventListener:(type,fn)=>listeners.window.set(type,fn),removeEventListener:(type,fn)=>{if(listeners.window.get(type)===fn)listeners.window.delete(type);}};
   let lifecycleHooks=null;
   const lifecycle={
     format:'study-director.pwa-lifecycle',contractVersion:1,
@@ -55,7 +55,7 @@ function makeHarness(options={}){
     suspendProvider:()=>({settled:Promise.resolve(),release:()=>{calls.providerRelease++;}}),
     settleRichTextAssets:async()=>{},settleMaintenance:async()=>{},settleAttachmentIntegrity:async()=>{},
     quiesceRichText:async run=>run(),runExclusive:async(_name,run)=>{calls.exclusive++;return run({assert(){}});},runManagedRecovery:async run=>run(),
-    projectOwnership:()=>{calls.project++;},foregroundChanged:()=>{calls.foreground++;}
+    projectOwnership:()=>{calls.project++;},foregroundChanged:()=>{calls.foreground++;},leavePage:()=>{calls.leave++;}
   });
   const persistence=Object.freeze({
     settleDiary:async()=>{calls.diary++;await options.diaryGate;return options.diaryOk!==false;},flushPlanDraft:async()=>{calls.plan++;return options.planFlushOk!==false;},
@@ -136,6 +136,21 @@ function makeHarness(options={}){
   await guard.ready;assert.equal(t.controller.reservationActive(),true);assert.equal(guard.validate(),true);
   abort.abort();await guard.release();
   assert.equal(t.controller.reservationActive(),false);assert.equal(t.calls.providerRelease,1);assert.equal(t.calls.foreground,1);
+}
+
+// The update's lease leaves with the page: the page leaving during the
+// reservation drops it at once, and a released reservation stops listening
+// (F36: the reloaded app otherwise started read-only, without the session).
+{
+  const t=makeHarness(),abort=new AbortController();
+  const guard=t.controller.reserve(Object.freeze({requestId:'p1',releaseId:'release-p',automatic:false,external:false,signal:abort.signal}));
+  await guard.ready;
+  const pagehide=t.listeners.window.get('pagehide');
+  assert.equal(typeof pagehide,'function','a reservation listens for the page leaving');
+  assert.equal(t.calls.leave,0,'nothing is dropped before the page leaves');
+  pagehide();assert.equal(t.calls.leave,1,'leaving the page drops the update lease');
+  abort.abort();await guard.release();
+  assert.equal(t.listeners.window.has('pagehide'),false,'a released reservation stops listening');
 }
 
 // New work after reservation readiness invalidates the exact reservation.

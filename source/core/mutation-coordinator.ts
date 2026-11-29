@@ -26,6 +26,8 @@ const createModule=()=>{
     functions(input.local,['getJson','remove','setJson'],'Mutation coordinator local lease port');
     const LEASE_MS=Math.max(5000,Number(configuration.leaseMs)||20000),HEARTBEAT_MS=Math.max(1000,Number(configuration.heartbeatMs)||5000),LOCK_NAME=String(configuration.lockName||''),STORAGE_KEY=String(configuration.storageKey||'');
     let active:MutationState|null=null,activePromise:Promise<unknown>=Promise.resolve(),sequence=0;
+    // Stops the running operation's lease renewal; set while it has one.
+    let stopHeartbeat:(()=>void)|null=null;
     const faults=new Map<string,string>();
     const firstFault=()=>faults.entries().next().value;
     const recoveryFamily=(kind:string)=>kind==='library-clear-recovery'?'library-clear':kind==='restore-recovery'?'restore':'';
@@ -103,6 +105,8 @@ const createModule=()=>{
         assertOperation(state,{allowDurableProtected:true});
         const previousExpiry=state.expiresAt,proof=await durableAcquire(state,true);
         if(active!==state||state.phase!=='active')return;
+        // A renewal under way when the page left must not bring its lease back.
+        if(state.leaving)return;
         checkProtection(state);
         if(state.authorityError&&!state.authorityError.durableProtected)return;
         if(!proof.result.acquired||previousExpiry<=nowMs()||proof.expiresAt<=nowMs())throw authorityError('The durable data mutation lease could not be renewed safely.');
@@ -123,9 +127,10 @@ const createModule=()=>{
         await acquireInitial(state);assertOrigin(state);
         state.phase='active';refreshUi();
         heartbeat=input.environment.setInterval(()=>{
-          if(refreshing||active!==state||state.phase!=='active')return;
+          if(refreshing||active!==state||state.phase!=='active'||state.leaving)return;
           refreshing=true;heartbeatRefresh=refreshAuthority(state).finally(()=>{refreshing=false;});
         },HEARTBEAT_MS);
+        stopHeartbeat=()=>{if(heartbeat!==null){input.environment.clearInterval(heartbeat);heartbeat=null;}};
         const authority:MutationAuthority=freeze({
           signal:state.controller.signal,assert:(options?:AuthorityOptions)=>assertOperation(state,options),
           status:()=>{const protectedHere=state.phase==='active'&&originCurrent(state)&&state.expiresAt>nowMs();return freeze({healthy:protectedHere&&!state.authorityError,durableProtected:protectedHere&&(!state.authorityError||state.authorityError.durableProtected)});}
@@ -134,6 +139,7 @@ const createModule=()=>{
       }finally{
         state.phase='retired';
         if(heartbeat!==null)input.environment.clearInterval(heartbeat);
+        heartbeat=null;stopHeartbeat=null;
         await heartbeatRefresh;
         // Even an ambiguous acquisition may have committed. Release only
         // this attempt's durable and local identities, not the live owner.
@@ -146,7 +152,7 @@ const createModule=()=>{
       if(typeof operation!=='function')throw new TypeError('Mutation operation is required.');if(active)throw new Error(`Another ${active.kind} operation is already running.`);
       const operationKind=String(kind||'mutation');const blocked=blockingFault(operationKind);if(blocked)throw new Error(blocked);if(!input.identity.canMutate())throw new Error('Study control is required before changing stored data.');if(foreignActive()&&!isRecoveryKind(operationKind))throw new Error('Another Study Director tab is changing stored data. Wait for it to finish.');
       const origin=identity();if(!origin.claimId||!Number.isSafeInteger(origin.revision))throw authorityError('Study control could not be verified.');
-      const state:MutationState={kind:operationKind,id:`mutation_${nowMs().toString(36)}_${input.environment.randomIdPart(10)}_${(++sequence).toString(36)}`,origin,owner:ownerIdentity(origin),phase:'pending',expiresAt:0,controller:new input.environment.AbortController(),authorityError:null};
+      const state:MutationState={kind:operationKind,id:`mutation_${nowMs().toString(36)}_${input.environment.randomIdPart(10)}_${(++sequence).toString(36)}`,origin,owner:ownerIdentity(origin),phase:'pending',expiresAt:0,controller:new input.environment.AbortController(),authorityError:null,leaving:false};
       active=state;
       const task=Promise.resolve().then(async()=>{
         assertOrigin(state);
@@ -164,10 +170,22 @@ const createModule=()=>{
       assertOperation(state,options);const rollback=options.allowDurableProtected===true;
       return freeze({id:state.id,owner:state.owner,assert:()=>assertOperation(state,{allowDurableProtected:rollback})});
     }
+    // The page is going away while its operation waits only for that (an
+    // update keeps its lease until the reload). The lease's release waits on
+    // the database, which an unloading page does not finish, so the lease
+    // outlived the page and the reloaded app started read-only, without
+    // today's session (F36). The local lease goes with the page and no renewal
+    // writes it again; the durable copy runs out by itself, and a page that
+    // stays (back from the cache) still finishes the ordinary release.
+    function leavePage(kind:unknown){
+      const state=active;
+      if(!state||state.phase==='retired'||state.kind!==String(kind||''))return false;
+      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;
+    }
     function failClosed(message:unknown,kind='restore'){faults.set(String(kind||'data'),String(message||'Interrupted recovery must finish before data can be changed.'));refreshUi();return false;}
     function clearFault(kind='restore'){faults.delete(kind);refreshUi();return true;}
     input.environment.addStorageListener(event=>{if(event&&event.key===STORAGE_KEY)refreshUi();});
-    return freeze({format:'study-director.mutation-coordinator',contractVersion:1,runExclusive,assertAuthority,signal:()=>active?.phase==='active'?active.controller.signal:null,settled:()=>activePromise,foreignActive,writesBlocked,blocksUi,failClosed,clearFault,journalFence,status:()=>freeze({active:active&&active.kind||'',foreign:foreignActive(),recoveryFault:firstFault()?.[1]||'',recoveryKind:firstFault()?.[0]||'',authorityHealthy:!(active&&active.authorityError),authorityDurableProtected:active&&active.authorityError?active.authorityError.durableProtected===true:true})});
+    return freeze({format:'study-director.mutation-coordinator',contractVersion:1,runExclusive,leavePage,assertAuthority,signal:()=>active?.phase==='active'?active.controller.signal:null,settled:()=>activePromise,foreignActive,writesBlocked,blocksUi,failClosed,clearFault,journalFence,status:()=>freeze({active:active&&active.kind||'',foreign:foreignActive(),recoveryFault:firstFault()?.[1]||'',recoveryKind:firstFault()?.[0]||'',authorityHealthy:!(active&&active.authorityError),authorityDurableProtected:active&&active.authorityError?active.authorityError.durableProtected===true:true})});
   }
   return freeze({format:'study-director.mutation-coordinator-module',contractVersion:1,createCoordinator});
 };

@@ -5,6 +5,7 @@ import {readScript} from '../../../build/source-script.mts';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {createFakeClock} from '../../helpers/fake-clock.mts';
+import {deferred} from '../async-tools.mts';
 
 // The one save engine behind notes, Diary reflections and the Review
 // reflection: the first edit is written at once, continued typing at most
@@ -76,11 +77,42 @@ for(const failAfter of [100,SaveLane.DELAY_MS+50]){ // A superseded failure leav
   assert.equal(attempts.length,5);assert.equal(attempts.at(-1)![1],'y');assert.ok(attempts.at(-1)![0]-before<=SaveLane.DELAY_MS,'a newer value is tried without the retry pause');
   api.cancel();await clock.advance(120000);await settle();assert.equal(attempts.length,5,'a cancelled lane stops retrying');
 }
-{ // A write running when the lane is cancelled is not retried.
-  let rejectRunning!:(reason:unknown)=>void;const writes:string[]=[],{api}=lane<string>(value=>{writes.push(value);return new Promise<void>((_,reject)=>{rejectRunning=reject;});});
-  api.schedule('deleted entry');const running=api.flush().catch(()=>{});await settle();
-  api.cancel();rejectRunning(new Error('late failure'));await running;
-  await clock.advance(120000);await settle();assert.deepEqual(writes,['deleted entry']);
+{ // A write running when the lane is cancelled is not retried, and its
+  // failure stays with the caller that asked for it: the lane records,
+  // reports and retries nothing.
+  const running=deferred<void>(),writes:string[]=[],{api,states}=lane<string>(value=>{writes.push(value);return running.promise;});
+  api.schedule('deleted entry');
+  const flushed=api.flush().then(()=>'settled',(error:unknown)=>error);
+  await settle();
+  api.cancel();
+  running.reject(new Error('late failure'));
+  const outcome=await flushed;
+  assert.ok(outcome instanceof Error&&outcome.message==='late failure','the caller of the cancelled write still learns that it failed');
+  await clock.advance(120000);await settle();
+  assert.deepEqual(writes,['deleted entry'],'and it is not retried');
+  assert.equal(api.failure(),null,'a dropped value leaves no failure');
+  assert.ok(!states.some(state=>state.startsWith('error')),'no error is shown for a dropped value');
+  assert.equal(await api.settled(),true);
+}
+{ // A value cancelled after its write failed leaves no failure behind (F36
+  // a43281f: Save Today dropped a refused reflection write, and Review could
+  // not be left).
+  let fail=true;
+  const writes:string[]=[],{api}=lane<string>(async value=>{writes.push(value);if(fail)throw new Error('the session could not be saved');});
+  api.schedule('session');
+  await assert.rejects(api.flush(),/session could not be saved/);
+  assert.equal(api.pending(),true,'it waits to retry');
+  api.cancel();
+  assert.equal(api.failure(),null,'cancelling forgets the dropped value\'s failure');
+  assert.equal(await api.flush().then(()=>'settled',(error:unknown)=>error),'settled','a later flush does not fail on the dropped value');
+  assert.equal(await api.settled(),true,'and the lane settles');
+  await clock.advance(120000);await settle();
+  assert.deepEqual(writes,['session'],'the dropped value is not retried');
+  fail=false;api.schedule('next');await api.flush();
+  assert.deepEqual(writes,['session','next'],'the lane carries on');
+  fail=true;api.schedule('later');
+  await assert.rejects(api.flush(),/session could not be saved/,'a later failure is still reported');
+  api.cancel();
 }
 { // Editors that group keystrokes publish before any lane writes.
   const order:string[]=[],{api}=lane<string>(async value=>{order.push(`write:${value}`);});
@@ -88,4 +120,4 @@ for(const failAfter of [100,SaveLane.DELAY_MS+50]){ // A superseded failure leav
   api.schedule('typed');await api.flush();
   assert.deepEqual(order,['publish','write:published'],'the published value is written');
 }
-console.log(JSON.stringify({status:'PASS',suite:'save-lane',leadingEdgeThrottle:true,boundedStaleness:true,retryRetainsValue:true,newerValueWins:true,supersededFailureKeepsTiming:true,backoffAndCancel:true,cancelStopsRunningRetry:true,editorsPublishFirst:true}));
+console.log(JSON.stringify({status:'PASS',suite:'save-lane',leadingEdgeThrottle:true,boundedStaleness:true,retryRetainsValue:true,newerValueWins:true,supersededFailureKeepsTiming:true,backoffAndCancel:true,cancelStopsRunningRetry:true,cancelForgetsDroppedFailure:true,editorsPublishFirst:true}));

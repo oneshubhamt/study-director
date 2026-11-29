@@ -19,15 +19,15 @@ function authorityPort(value:unknown){
 type Authority=ReturnType<typeof authorityPort>;
 function coordinatorPort(input:unknown){
  const owner=method(mod,'createCoordinator')(input),call=(name:string,...args:unknown[])=>method(owner,name)(...args);
- return {runExclusive:async(kind:string,operation:(authority:Authority)=>unknown)=>call('runExclusive',kind,(value:unknown)=>operation(authorityPort(value))),status:()=>jsonObject(call('status')),writesBlocked:()=>bool(call('writesBlocked')),foreignActive:()=>bool(call('foreignActive')),blocksUi:()=>bool(call('blocksUi')),assertAuthority:()=>call('assertAuthority'),failClosed:(reason:string,kind:string)=>call('failClosed',reason,kind),clearFault:(kind:string)=>call('clearFault',kind),journalFence:()=>{const fence=call('journalFence');return {assert:()=>method(fence,'assert')()};}};
+ return {runExclusive:async(kind:string,operation:(authority:Authority)=>unknown)=>call('runExclusive',kind,(value:unknown)=>operation(authorityPort(value))),status:()=>jsonObject(call('status')),leavePage:(kind:string)=>bool(call('leavePage',kind)),writesBlocked:()=>bool(call('writesBlocked')),foreignActive:()=>bool(call('foreignActive')),blocksUi:()=>bool(call('blocksUi')),assertAuthority:()=>call('assertAuthority'),failClosed:(reason:string,kind:string)=>call('failClosed',reason,kind),clearFault:(kind:string)=>call('clearFault',kind),journalFence:()=>{const fence=call('journalFence');return {assert:()=>method(fence,'assert')()};}};
 }
 
-function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false}={}){
+function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false,renewal=null}:{durableHeartbeatFailure?:boolean;localHeartbeatFailure?:boolean;renewal?:Promise<void>|null}={}){
   let intervalCallback:(()=>void)|null=null,releases=0,acquires=0,localWrites=0,localValue:unknown=null;
   const coordinator=coordinatorPort(freeze({
     configuration:freeze({heartbeatMs:1000,leaseMs:5000,lockName:'qa-mutation',storageKey:'qa-lock'}),
     durable:freeze({
-      acquire:async (request:Lease)=>{acquires++;if(durableHeartbeatFailure&&acquires>1)return freeze({acquired:false,holder:freeze({id:'mutation_other',expiresAt:Date.now()+5000})});return freeze({acquired:true,lease:freeze({...request})});},
+      acquire:async (request:Lease)=>{acquires++;if(renewal&&acquires>1)await renewal;if(durableHeartbeatFailure&&acquires>1)return freeze({acquired:false,holder:freeze({id:'mutation_other',expiresAt:Date.now()+5000})});return freeze({acquired:true,lease:freeze({...request})});},
       release:async()=>{releases++;return true;}
     }),
     environment:freeze({AbortController,addStorageListener:()=>{},clearInterval:()=>{intervalCallback=null;},locks:null,now:()=>Date.now(),randomIdPart:()=> 'abcdefghij',setInterval:(callback:()=>void)=>(intervalCallback=callback,1),setTimeout:(callback:()=>void,delay:number)=>setTimeout(callback,Math.min(delay,2))}),
@@ -35,7 +35,7 @@ function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false}={})
     identity:freeze({canMutate:()=>true,status:()=>freeze({tabId:'tabqa123',pageId:'pageqa123',claimId:'claimqa123',revision:1})}),
     local:freeze({getJson:()=>localValue,remove:()=>{localValue=null;return true;},setJson:(_key:string,value:unknown)=>{localWrites++;if(localHeartbeatFailure&&localWrites>1)return false;localValue=value;return true;}})
   }));
-  return {coordinator,heartbeat:async()=>{required(intervalCallback)();for(let i=0;i<20&&acquires<2;i++)await new Promise(r=>setTimeout(r,1));await new Promise(r=>setTimeout(r,1));},stats:()=>({releases,acquires,localWrites})};
+  return {coordinator,lease:()=>localValue,heartbeating:()=>intervalCallback!==null,heartbeat:async()=>{required(intervalCallback)();for(let i=0;i<20&&acquires<2;i++)await new Promise(r=>setTimeout(r,1));await new Promise(r=>setTimeout(r,1));},stats:()=>({releases,acquires,localWrites})};
 }
 
 {
@@ -186,7 +186,6 @@ for(const loss of ['claim','revision','expiry','mirror-then-claim','renewal-race
   await assert.rejects(f.coordinator.runExclusive('restore-backup',()=>assert.fail('release overlapped')),/already running/u);
   release.resolve(true);await task;
 }
-console.log('PASS: immutable origin, pending reservation, retired authority, recovery wait, stale renewal and expired durable protection');
 
 {
   const {coordinator}=lifetime();
@@ -198,3 +197,41 @@ console.log('PASS: immutable origin, pending reservation, retired authority, rec
   const retired:{fence?:ReturnType<typeof coordinator.journalFence>}={};await coordinator.runExclusive('restore-backup',()=>{retired.fence=coordinator.journalFence();});
   assert.throws(()=>required(retired.fence).assert(),lost);
 }
+
+// An update keeps its lease until the page reloads, and the lease's release
+// waits on the database, which a page being unloaded does not finish (F36: the
+// reloaded app started read-only, without today's session). Leaving the page
+// drops the lease there and then, and only for that update.
+{
+  const f=fixture(),gate=deferred(),entered=deferred();
+  const task=f.coordinator.runExclusive('pwa-update',async()=>{entered.resolve();await gate.promise;});
+  await entered.promise;
+  assert.equal(field(f.lease(),'kind'),'pwa-update','the update holds the lease while it waits for the reload');
+  assert.equal(f.coordinator.leavePage('restore-backup'),false,'another operation\'s name drops nothing');
+  assert.equal(field(f.lease(),'kind'),'pwa-update');
+  assert.equal(f.coordinator.leavePage('pwa-update'),true);
+  assert.equal(f.lease(),null,'leaving the page drops its lease at once');
+  assert.equal(f.heartbeating(),false,'and nothing renews it');
+  assert.equal(f.stats().releases,0,'the durable copy is left to run out, not awaited');
+  gate.resolve();await task;
+  assert.equal(f.stats().releases,1,'a page that stays (back from the cache) still finishes the release');
+  assert.equal(f.coordinator.leavePage('pwa-update'),false,'with no update running there is nothing to drop');
+}
+
+// A renewal already waiting on the database when the page leaves does not
+// bring the lease back once it completes (F36 a4e01c5).
+{
+  const renewal=deferred(),f=fixture({renewal:renewal.promise}),gate=deferred(),entered=deferred();
+  const task=f.coordinator.runExclusive('pwa-update',async()=>{entered.resolve();await gate.promise;});
+  await entered.promise;
+  await f.heartbeat();
+  assert.equal(f.stats().acquires,2,'a renewal is waiting on the database');
+  assert.equal(f.coordinator.leavePage('pwa-update'),true);
+  assert.equal(f.lease(),null);
+  renewal.resolve();
+  for(let i=0;i<5;i++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(f.lease(),null,'the renewal that completes after the page left does not write the lease again');
+  assert.equal(f.coordinator.status()['recoveryFault'],'','and leaving is not taken for a lost lock');
+  gate.resolve();await task;
+}
+console.log('PASS: update lease leaves with the page, immutable origin, pending reservation, retired authority, recovery wait, stale renewal and expired durable protection');

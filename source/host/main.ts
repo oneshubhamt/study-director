@@ -3494,7 +3494,8 @@ const PwaRuntime=PwaUpdateHostModule.createController(Object.freeze<PwaRuntimeIn
     settleMutation:()=>requireMutationCoordinator().settled(),suspendProvider:()=>BackupProviderRuntime.suspendBackground('pwa-update'),settleRichTextAssets:()=>RichTextAssetMaintenance.settled(),settleMaintenance:()=>AppData.maintenance.settled(),
     settleAttachmentIntegrity:()=>AttachmentIntegrityJob?AttachmentIntegrityJob.settled():Promise.resolve(),quiesceRichText:run=>RichTextRuntime.quiesce(run),
     runExclusive:(name,run)=>requireMutationCoordinator().runExclusive(name,authority=>run({assert:()=>{authority.assert();}})),runManagedRecovery:run=>ManagedRecoveryQuiescence.run(run),
-    projectOwnership:()=>OwnershipUiProjection.apply(),foregroundChanged:()=>foregroundChanged()
+    projectOwnership:()=>OwnershipUiProjection.apply(),foregroundChanged:()=>foregroundChanged(),
+    leavePage:()=>{requireMutationCoordinator().leavePage('pwa-update');}
   }),
   persistence:Object.freeze<PwaRuntimeInput['persistence']>({
     settleDiary:()=>LibraryView.settleDiary(),flushPlanDraft:async()=>await PlanDraftEditor.flush()!==false,planAuthoredText:()=>PlanDraftEditor.authoredText(),planReadDraft:()=>PlanData.readDraft(),
