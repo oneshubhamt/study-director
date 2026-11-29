@@ -22,13 +22,13 @@ function coordinatorPort(input:unknown){
  return {runExclusive:async(kind:string,operation:(authority:Authority)=>unknown)=>call('runExclusive',kind,(value:unknown)=>operation(authorityPort(value))),status:()=>jsonObject(call('status')),leavePage:(kind:string)=>bool(call('leavePage',kind)),writesBlocked:()=>bool(call('writesBlocked')),foreignActive:()=>bool(call('foreignActive')),blocksUi:()=>bool(call('blocksUi')),assertAuthority:()=>call('assertAuthority'),failClosed:(reason:string,kind:string)=>call('failClosed',reason,kind),clearFault:(kind:string)=>call('clearFault',kind),journalFence:()=>{const fence=call('journalFence');return {assert:()=>method(fence,'assert')()};}};
 }
 
-function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false,renewal=null}:{durableHeartbeatFailure?:boolean;localHeartbeatFailure?:boolean;renewal?:Promise<void>|null}={}){
+function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false,renewal=null,releaseGate=null}:{durableHeartbeatFailure?:boolean;localHeartbeatFailure?:boolean;renewal?:Promise<void>|null;releaseGate?:Promise<void>|null}={}){
   let intervalCallback:(()=>void)|null=null,releases=0,acquires=0,localWrites=0,localValue:unknown=null;
   const coordinator=coordinatorPort(freeze({
     configuration:freeze({heartbeatMs:1000,leaseMs:5000,lockName:'qa-mutation',storageKey:'qa-lock'}),
     durable:freeze({
       acquire:async (request:Lease)=>{acquires++;if(renewal&&acquires>1)await renewal;if(durableHeartbeatFailure&&acquires>1)return freeze({acquired:false,holder:freeze({id:'mutation_other',expiresAt:Date.now()+5000})});return freeze({acquired:true,lease:freeze({...request})});},
-      release:async()=>{releases++;return true;}
+      release:async()=>{releases++;if(releaseGate)await releaseGate;return true;}
     }),
     environment:freeze({AbortController,addStorageListener:()=>{},clearInterval:()=>{intervalCallback=null;},locks:null,now:()=>Date.now(),randomIdPart:()=> 'abcdefghij',setInterval:(callback:()=>void)=>(intervalCallback=callback,1),setTimeout:(callback:()=>void,delay:number)=>setTimeout(callback,Math.min(delay,2))}),
     hooks:freeze({foreignReleased:()=>{},refreshUi:()=>{},scheduleUpdate:()=>{}}),
@@ -216,6 +216,21 @@ for(const loss of ['claim','revision','expiry','mirror-then-claim','renewal-race
   gate.resolve();await task;
   assert.equal(f.stats().releases,1,'a page that stays (back from the cache) still finishes the release');
   assert.equal(f.coordinator.leavePage('pwa-update'),false,'with no update running there is nothing to drop');
+}
+
+// The update usually ends just before the reload, so the page leaves while
+// the finished operation still awaits its durable release on the database.
+// The lease must go then too (the typed coordinator first refused a finished
+// operation here, and the reloaded app waited the lease's full 20 seconds).
+{
+  const releaseGate=deferred(),f=fixture({releaseGate:releaseGate.promise});
+  const task=f.coordinator.runExclusive('pwa-update',async()=>{});
+  for(let i=0;i<20&&f.stats().releases<1;i++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(f.stats().releases,1,'the finished update is awaiting its durable release');
+  assert.equal(field(f.lease(),'kind'),'pwa-update','and still holds its local lease meanwhile');
+  assert.equal(f.coordinator.leavePage('pwa-update'),true,'the page leaving during the release drops the lease');
+  assert.equal(f.lease(),null,'the lease leaves with the page while the release is still pending');
+  releaseGate.resolve();await task;
 }
 
 // A renewal already waiting on the database when the page leaves does not

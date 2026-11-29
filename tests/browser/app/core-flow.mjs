@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {startReleaseServer,launchChromium,waitForStudyDirector,waitFor} from '../../helpers/browser-harness.mjs';
 
-const preload=`(()=>{const d=new Date(),today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');localStorage.setItem('studyDirector.userDefaults.v1',JSON.stringify({version:1,studentName:'CoreFlowQA QA',updatedAt:new Date().toISOString()}));(localStorage.getItem('studyDirector.profiles.v1')||localStorage.setItem('studyDirector.profiles.v1',JSON.stringify({version:1,active:'prof_qa_mve00000_abcdef01',profiles:[{id:'prof_qa_mve00000_abcdef01',scope:'',name:'',email:'',folder:'',createdAt:'2026-08-01T00:00:00.000Z',fresh:false,from:null}],removing:[]})));})();`;
+// Before the first reload the old page leaves its change lock behind, as a
+// page closed in the middle of a change does: today's session still comes back
+// once the lock runs out (F36 eaa80e3; the typed start-up already waits for it).
+const leftLease=`if(sessionStorage.getItem('qa.leftLease')){sessionStorage.removeItem('qa.leftLease');localStorage.setItem('studyDirector.mutationLock.v1',JSON.stringify({version:1,tabId:'qa_closed',pageId:'qa_closed',claimId:'qa_closed',kind:'qa-unfinished',id:'qa',expiresAt:Date.now()+4000}));}`;
+const preload=`${leftLease}(()=>{const d=new Date(),today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');localStorage.setItem('studyDirector.userDefaults.v1',JSON.stringify({version:1,studentName:'CoreFlowQA QA',updatedAt:new Date().toISOString()}));(localStorage.getItem('studyDirector.profiles.v1')||localStorage.setItem('studyDirector.profiles.v1',JSON.stringify({version:1,active:'prof_qa_mve00000_abcdef01',profiles:[{id:'prof_qa_mve00000_abcdef01',scope:'',name:'',email:'',folder:'',createdAt:'2026-08-01T00:00:00.000Z',fresh:false,from:null}],removing:[]})));})();`;
 const server=await startReleaseServer();let browser=null,freshBrowser=null,page=null,freshPage=null;
 const result={status:'PASS',release:server.manifest.release,checks:{}};
 async function editReflection(text,quality){
@@ -57,7 +61,10 @@ try{
   const initial=await editReflection('CoreFlowQA durable reflection',4);assert.equal(initial.accepted,true);assert.equal(initial.review?.reflection,'CoreFlowQA durable reflection');assert.equal(initial.review?.studyQuality,4);
   const storage=await page.evaluate(`(async()=>({session:(await __PWA6.AppData.activeSession.load()).value,reflection:StudyDirectorRichText.toPlainText((await __PWA6.AppData.activeSession.load()).value.snapshot.review.reflection),records:(await __PWA6.AppData.dailyRecords.list()).length}))()`);
   assert.equal(storage.reflection,'CoreFlowQA durable reflection');assert.equal(storage.records,0);result.checks.planTimerReviewIndexedDb=true;
+  await page.evaluate(`sessionStorage.setItem('qa.leftLease','1')`);
   await page.reload();await waitForStudyDirector(page,{instrumented:true});await waitFor(()=>page.evaluate(`__PWA6.AppOwnership.status().hasControl`),{label:'ownership after reload'});
+  await waitFor(()=>page.evaluate(`document.documentElement.dataset.studyDirectorReady==='true'&&document.getElementById('status-session')?.dataset.sessionState!=='empty'&&document.documentElement.dataset.studyDirectorUiMutable==='1'`),{label:'today\u2019s session is back once the lock left by the old page runs out',timeout:15000});
+  result.checks.sessionBackAfterLeftLock=true;
   await page.click('[data-tab="review"]');
   try{await waitFor(()=>page.evaluate(`document.querySelector('.pane.on')?.id==='pane-review'&&StudyDirectorRichText.toPlainText(document.getElementById('daily-reflection').value)==='CoreFlowQA durable reflection'`),{label:'reflection reload through Review navigation'});}
   catch(error){

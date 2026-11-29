@@ -176,10 +176,12 @@ const createModule=()=>{
     // outlived the page and the reloaded app started read-only, without
     // today's session (F36). The local lease goes with the page and no renewal
     // writes it again; the durable copy runs out by itself, and a page that
-    // stays (back from the cache) still finishes the ordinary release.
+    // stays (back from the cache) still finishes the ordinary release. An
+    // update usually ends just before the reload, so the page most often
+    // leaves while the finished operation is still awaiting that release.
     function leavePage(kind:unknown){
       const state=active;
-      if(!state||state.phase==='retired'||state.kind!==String(kind||''))return false;
+      if(!state||state.kind!==String(kind||''))return false;
       state.leaving=true;stopHeartbeat?.();clearLease(state);return true;
     }
     function failClosed(message:unknown,kind='restore'){faults.set(String(kind||'data'),String(message||'Interrupted recovery must finish before data can be changed.'));refreshUi();return false;}
