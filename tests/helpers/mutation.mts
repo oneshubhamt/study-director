@@ -10,6 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 type Mutation={id:string;file:string;find:string;replace:string;tests:readonly string[]};
 const mutations:readonly Mutation[]=Object.freeze([
+  Object.freeze({id:'maintenance-recognizes-retired-session-reconciliation',file:"source/core/repositories.ts",find:"if(getOwnershipRevision()!==ownerRevision)throw Object.assign(new Error('Active Session ownership changed during reconciliation.'),{code:'ACTIVE_SESSION_RECONCILIATION_RETIRED'});",replace:"if(getOwnershipRevision()!==ownerRevision)throw new Error('Active Session ownership changed during reconciliation.');",tests:Object.freeze(["tests/helpers/verification/data-maintenance.mts"])}),
   Object.freeze({id:'zip-populates-crc-table',file:'portable/zip.ts',find:'table[i]=c;',replace:'void c;',tests:Object.freeze(['tests/helpers/verification/note-export.mts'])}),
   Object.freeze({"id":"attachment-archive-verifies-manifest-digest","file":"source/core/attachments.ts","find":"if(digest.some((v,i)=>v!==header[12+i]))throw new Error('Attachment archive manifest failed verification.');","replace":"if(false)throw new Error('Attachment archive manifest failed verification.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
   Object.freeze({"id":"attachment-archive-rejects-trailing-bytes","file":"source/core/attachments.ts","find":"if(offset!==file.size)throw new Error('Attachment archive is truncated or contains unexpected data.');","replace":"if(false)throw new Error('Attachment archive is truncated or contains unexpected data.');","tests":["tests/helpers/verification/attachment-archive.mts"]}),
@@ -169,6 +170,7 @@ const mutations:readonly Mutation[]=Object.freeze([
 ]);
 
 const witnesses:Readonly<Record<string,readonly string[]>>={
+  'maintenance-recognizes-retired-session-reconciliation':["assert.equal(retired.status,'skipped','retired session reconciliation is not a storage failure');"],
   'zip-populates-crc-table':["assert.equal(crc32(payload),crc);"],
   "attachment-archive-verifies-manifest-digest": ["await assert.rejects(()=>module.inspect(new Blob([tampered])),/manifest failed verification/u);"],
   "attachment-archive-rejects-trailing-bytes": ["await assert.rejects(()=>module.inspect(new Blob([archive,new Uint8Array([9])])),/truncated or contains unexpected data/u);"],

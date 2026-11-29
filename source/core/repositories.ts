@@ -1014,7 +1014,7 @@ async function loadActiveSessionRecord(retry:number=0,options:{strict?:boolean}=
       if(readEpoch!==activeSessionMutationEpoch)return;
       let reconciliationToken=null;
       try{
-        if(getOwnershipRevision()!==ownerRevision)throw new Error('Active Session ownership changed during reconciliation.');
+        if(getOwnershipRevision()!==ownerRevision)throw Object.assign(new Error('Active Session ownership changed during reconciliation.'),{code:'ACTIVE_SESSION_RECONCILIATION_RETIRED'});
         reconciliationToken=issueWriteToken('reconciling the active session',{allowHydrating:true});
       }catch(error){reconciliationError=error;}
       if(reconciliationToken&&value===localSession&&value&&(!idbSession||newerActiveSession(idbSession,value)===value)){
@@ -1560,7 +1560,9 @@ async function runDataMaintenance(options:MaintenanceOptions={}):Promise<Mainten
     return report;
   })().catch((error:unknown):MaintenanceResult=>{
     if((error as {message?:unknown;code?:unknown;name?:unknown;reason?:unknown}|null|undefined)?.code==='DATA_MAINTENANCE_YIELDED'||(error as {message?:unknown;code?:unknown;name?:unknown;reason?:unknown}|null|undefined)?.code==='NOTE_RECOVERY_SUPERSEDED'){const reason=(error as {message?:unknown;code?:unknown;name?:unknown;reason?:unknown}|null|undefined)?.code==='NOTE_RECOVERY_SUPERSEDED'?'notes-changed':(error as {message?:unknown;code?:unknown;name?:unknown;reason?:unknown}|null|undefined)?.reason;if(reason!=='budget')dataMaintenanceContinuation=null;return {status:'yielded',reason,phase:dataMaintenanceContinuation?.phase||0};}
-    if(error&&(error as {message?:unknown;code?:unknown;name?:unknown;reason?:unknown}|null|undefined)?.message==='Data maintenance stopped because app ownership changed')return {status:'skipped',reason:'ownership-changed'};
+    if(isOwnershipLostError(error)||(error as {code?:unknown}|null)?.code==='ACTIVE_SESSION_RECONCILIATION_RETIRED'||(error as {message?:unknown}|null)?.message==='Data maintenance stopped because app ownership changed'){
+      dataMaintenanceContinuation=null;return {status:'skipped',reason:'ownership-changed'};
+    }
     // A transaction aborted from outside (the browser clearing site data
     // mid-run) is retried once without an error; a second abort in a row is
     // a real failure and is reported.

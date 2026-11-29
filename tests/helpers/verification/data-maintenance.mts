@@ -74,6 +74,27 @@ await maintenanceFailure('session read unavailable',async(h,c)=>{c.onSessionRead
 const sessionFixture={id:'active',version:1,revision:1,date:'2026-09-17',status:'active',scheduleText:'08:00 30 Study',snapshot:{date:'2026-09-17'},updatedAt:'2026-09-17T11:00:00.000Z'};
 await maintenanceFailure('session reconciliation write failure',async(h,c)=>{c.failSessionWrite=true;assert.equal((await h.app.activeSession.save(sessionFixture)).ok,true);return async()=>{c.failSessionWrite=false;};},async h=>{assert.ok(h.sharedLocal.has('recovery'));assert.equal(h.stores.session.has('active'),false);});
 await maintenanceFailure('session recovery retirement failure',async(h,c)=>{await h.app.activeSession.save(sessionFixture);h.sharedLocal.set('recovery',{stale:true});c.failLocalRemoveKeys=new Set(['recovery']);return async()=>{c.failLocalRemoveKeys=null;};},async h=>assert.ok(h.sharedLocal.has('recovery')));
+// Ownership can change inside the awaited canonical session read, before
+// the read-repair lane checks its original ownership revision. A reload or
+// takeover is normal, not evidence that the storage medium has failed.
+{
+ const diagnostics:unknown[][]=[],health:unknown[][]=[],controls:Controls={onDiagnostic:(...args)=>diagnostics.push(args),onStorageError:(...args)=>health.push(args)};
+ const h=createHarness(new Map<string,unknown>(),null,controls);
+ await h.app.notes.load();assert.equal((await h.app.activeSession.save(sessionFixture)).ok,true);
+ const before=structuredClone([...h.stores.session.entries()]),localBefore=structuredClone(h.sharedLocal.get('recovery'));
+ let read=false;controls.onSessionRead=()=>{if(!read){read=true;controls.ownershipRevision=2;controls.owned=false;}};
+ const retired=await h.app.maintenance.run({force:true});
+ assert.equal(retired.status,'skipped','retired session reconciliation is not a storage failure');
+ assert.equal(retired['reason'],'ownership-changed');assert.equal(markerValue(h)['status'],'pending');
+ assert.deepEqual([...h.stores.session.entries()],before,'retired read must not rewrite the canonical session');
+ assert.deepEqual(h.sharedLocal.get('recovery'),localBefore,'retired read must not consume recovery data');
+ assert.equal(diagnostics.some(args=>args[0]==='maintenance.run'),false);assert.equal(health.some(args=>args[0]==='maintenance'),false);
+ controls.owned=true;controls.onSessionRead=null;
+ const successor=createHarness(h.sharedLocal,h.stores,controls);
+ assert.equal((await successor.app.maintenance.run()).status,'completed','fresh owner revalidates pending maintenance');
+ assert.deepEqual([...successor.stores.session.entries()],before,'session bytes survive a fresh owner retry');
+ console.log(JSON.stringify({status:'PASS',suite:'maintenance-reconciliation-retirement',ownerChanged:true,canonicalPreserved:true,retry:true}));
+}
 const dayFixture={version:1,date:'2026-09-16',savedAt:'2026-09-17T10:00:00.000Z',updatedAt:'2026-09-17T10:00:00.000Z',reflection:'pending deletion'};
 async function pendingDelete(h:Harness,c:Controls){await h.app.dailyRecords.save(dayFixture);c.failNextDailyWrite=true;await h.app.dailyRecords.remove(dayFixture.date);assert.ok(h.sharedLocal.has('deletionRecovery'));}
 await maintenanceFailure('deletion recovery transaction failure',async(h,c)=>{await pendingDelete(h,c);c.failNextDailyWrite=true;return async()=>{};},async h=>{assert.equal(h.stores.daily.has(dayFixture.date),true);assert.equal(await h.app.dailyRecords.get(dayFixture.date),null);assert.ok(h.sharedLocal.has('deletionRecovery'));});

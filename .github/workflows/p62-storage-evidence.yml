@@ -33,6 +33,7 @@ on:
       - 'tests/helpers/repository-safety-ports.mts'
       - 'tests/helpers/verification/deletion-recovery.mts'
       - 'tests/helpers/verification/strict-durability-boundaries.mts'
+      - 'source/core/repositories.ts'
       - 'tests/helpers/verification/data-maintenance.mts'
       - 'tests/helpers/asset-storage-port.mts'
       - 'tests/helpers/drive-server.mts'
@@ -202,7 +203,7 @@ jobs:
           - area: stale-intent-and-receipt
             mutants: exact-restore-retires-superseded-intent unavailable-pending-read-fails-closed pending-receipt-requires-source-revision
           - area: retention-and-persistence
-            mutants: retention-keeps-safety-per-device retention-expires-safety active-session-autosave-stays-normal canonical-note-port-is-strict canonical-daily-batch-is-strict
+            mutants: retention-keeps-safety-per-device retention-expires-safety active-session-autosave-stays-normal canonical-note-port-is-strict canonical-daily-batch-is-strict maintenance-recognizes-retired-session-reconciliation
           - area: journal-durability-and-integrity
             mutants: restore-journal-prepare-is-strict library-journal-prepare-is-strict restore-journal-phase-is-strict library-journal-phase-is-strict library-journal-verifies-chunk-digest restore-journal-retirement-is-strict library-journal-retirement-is-strict library-journal-verifies-plan-signature
           - area: scheduler-deadline-and-intent-order
