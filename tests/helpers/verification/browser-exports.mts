@@ -1,12 +1,12 @@
-import {chooseIncomingBackup,withBackupFixtureChoices} from '../../helpers/backup-fixture-choices.mts';
+import {chooseIncomingBackup,withBackupFixtureChoices} from '../backup-fixture-choices.mts';
 import assert from 'node:assert/strict';
 import {RUNTIME_DATA_CONTRACT as DATA_CONTRACT} from '../../../contracts/canonical-identities.mts';
-import {writeArtifact} from '../../helpers/artifacts.mts';
-import {launchChromium,startReleaseServer,instrumentedHtml,waitForStudyDirector,waitFor,type CdpPage} from '../../helpers/browser-harness.mts';
-import {jsonObject,jsonArray,jsonString} from '../../helpers/verification/read-verification.mts';
-import {required} from '../../helpers/repository-note-ports.mts';
-import {freshNoteOf} from '../../helpers/sync-journey-world.mts';
-import {field} from '../../helpers/repository-safety-ports.mts';
+import {writeArtifact} from '../artifacts.mts';
+import {launchChromium,startReleaseServer,instrumentedHtml,waitForStudyDirector,waitFor,type CdpPage} from '../browser-harness.mts';
+import {jsonObject,jsonArray,jsonString} from './read-verification.mts';
+import {required} from '../repository-note-ports.mts';
+import {freshNoteOf} from '../sync-journey-world.mts';
+import {field} from '../repository-safety-ports.mts';
 
 const server=await startReleaseServer(),browser=await launchChromium({profilePrefix:'qa-exports-'});
 server.setOverride('deployment','exports-fixture.html',withBackupFixtureChoices(instrumentedHtml().replace('Object.freeze({StartupLifecycle,','Object.freeze({Exports,NoteExporter,BackupCodec:RuntimeBackupCodec,StartupLifecycle,')));
@@ -54,7 +54,7 @@ try{
   const notes=jsonObject(await page.evaluate(`(async()=>{
     const d=__PWA6,id='img-1234567890abcdefghijklmn',value='WG1:'+JSON.stringify({version:1,doc:{type:'Doc',content:[{type:'Paragraph',content:[{type:'Text',param:'Study notes',marks:{Strong:true}}]},{type:'SDImage',param:{assetId:id,alt:'Diagram',widthPct:100}}]}});
     const image=new Blob([new Uint8Array([137,80,78,71,13,10,26,10])],{type:'image/png'});await d.RichTextAssets.put(id,image);
-    d.AppData.notes['update']('History','History',value);await d.AppData.notes['flush']();
+    d.AppData.notes.update('History','History',value);await d.AppData.notes.flush();
     const exported=await d.NoteExporter.exportKeys(['History']),file=await savedHandle.getFile();
     const backup=await d.BackupController.createCheckpoint(),parsed=await d.BackupCodec.inspect(backup.blob,{filename:backup.filename});
     window.fixtureBackup=backup;
@@ -80,10 +80,10 @@ try{
   const open=await page.evaluate(`(async()=>{window.showOpenFilePicker=async()=>[{getFile:async()=>new File([fixtureBackup.blob],fixtureBackup.filename)}];const file=await __PWA6.Exports.open(document.getElementById('import-file'));return (await __PWA6.BackupController.inspect(file,{filename:file.name})).preview.formatVersion;})()`);assert.equal(open,DATA_CONTRACT.schemas.Backup.version);result.checks['openPreview']=true;
 
   const restored=jsonObject(await page.evaluate(`(async()=>{
-    const d=__PWA6,original=d.AppData.notes['get']('History').text;await d.AppData.notes['remove']('History');await d.AppData.notes['flush']();
+    const d=__PWA6,original=d.AppData.notes.get('History').text;await d.AppData.notes.remove('History');await d.AppData.notes.flush();
     window.restoreChoices=chooseIncomingBackup;
     const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};
-    try{const candidate=await d.BackupController.inspect(fixtureBackup.blob,{filename:fixtureBackup.filename}),outcome=await d.BackupController.restore(candidate);return {restored:d.AppData.notes['get']('History').text===original,outcome,workersRemaining:workerCounts.live};}
+    try{const candidate=await d.BackupController.inspect(fixtureBackup.blob,{filename:fixtureBackup.filename}),outcome=await d.BackupController.restore(candidate);return {restored:d.AppData.notes.get('History').text===original,outcome,workersRemaining:workerCounts.live};}
     finally{HTMLAnchorElement.prototype.click=click;delete window.restoreChoices;}
   })()`));
   assert.equal(restored['restored'],true);assert.equal(restored['workersRemaining'],0);result.checks['repositoryRestore']=restored;
@@ -93,11 +93,11 @@ try{
   // merely because the selected backup already matches local state.
   const before=jsonObject(await page.evaluate(`(async()=>{
     const d=__PWA6;
-    d.AppData.notes['update']('History','History','Local edit to preserve on cancel');
-    await d.AppData.notes['flush']({strict:true});
+    d.AppData.notes.update('History','History','Local edit to preserve on cancel');
+    await d.AppData.notes.flush({strict:true});
     window.openFixtureCalls=0;
     window.showOpenFilePicker=async()=>{window.openFixtureCalls++;return [{getFile:async()=>new File([fixtureBackup.blob],fixtureBackup.filename)}];};
-    return {text:d.AppData.notes['get']('History').text,payload:await d.AppData.notes['readFreshPayload']()};
+    return {text:d.AppData.notes.get('History').text,payload:await d.AppData.notes.readFreshPayload()};
   })()`));
   await page.evaluate(`__PWA6.goTab('library');__PWA6.LibraryView.showSection('data');document.querySelectorAll('details').forEach(el=>el.open=true);document.querySelector('[data-action="pick-import-file"]').scrollIntoView()`);
   await page.settle();await page.click('[data-action="pick-import-file"]');
@@ -115,14 +115,14 @@ try{
   expectedChoices.forEach(([label,description],index)=>{assert.ok(required(choices[index]).startsWith(label),`choice ${index+1} is ${label}`);assert.ok(required(choices[index]).includes(description),`${label} says what it does`);});
   await page.click('dialog[open] [data-interaction-cancel]');
   await waitFor(()=>required(page).evaluate(`!__PWA6.BackupController.status().importHoldsBackground&&__PWA6.BackupPresentation.current('file')?.lifecycle==='cancelled'`),{timeout:15000,label:'cancelled import and released background hold'});
-  const after=jsonObject(await page.evaluate(`(async()=>({text:__PWA6.AppData.notes['get']('History').text,payload:await __PWA6.AppData.notes['readFreshPayload']()}))()`));
+  const after=jsonObject(await page.evaluate(`(async()=>({text:__PWA6.AppData.notes.get('History').text,payload:await __PWA6.AppData.notes.readFreshPayload()}))()`));
   assert.deepEqual(after,before,'Keep current preserves the exact local note payload');
   assert.equal(await freshNoteOf(page,'History'),'Local edit to preserve on cancel','fresh canonical read confirms cancellation preserves edit');result.checks['fileDecisionDialog']=true;
   // The optional safety copy is a checkbox on the review, off by default; ticking it downloads one standalone backup before anything is applied.
   const safetyCopy=jsonArray(await page.evaluate(`(async()=>{
     const d=__PWA6,runs=[];const click=HTMLAnchorElement.prototype.click;let downloads=[];HTMLAnchorElement.prototype.click=function(){downloads.push(String(this.download||''));};
     try{for(const tick of [false,true]){
-      await d.AppData.notes['remove']('History');await d.AppData.notes['flush']();downloads=[];let offered=null;
+      await d.AppData.notes.remove('History');await d.AppData.notes.flush();downloads=[];let offered=null;
       window.restoreChoices=options=>{offered=(options.checkboxes||[]).map(box=>({id:box.id,label:box.label,defaultChecked:box.defaultChecked===true}));return {...chooseIncomingBackup(options),safetyCopy:tick};};
       const candidate=await d.BackupController.inspect(fixtureBackup.blob,{filename:fixtureBackup.filename});await d.BackupController.restore(candidate);
       runs.push({tick,offered,downloads:downloads.slice()});
@@ -133,13 +133,13 @@ try{
   assert.equal(jsonArray(required(safetyCopy[0])['downloads']).length,0,'no safety copy unless ticked');assert.equal(jsonArray(required(safetyCopy[1])['downloads']).length,1,'ticking it downloads one safety copy');result.checks['optionalSafetyCopy']=true;
   const beforeRejection=await page.evaluate(`__PWA6.AppData.notes.readFreshPayload()`);
   const safety=jsonObject(await page.evaluate(`(async()=>{
-    const d=__PWA6,before=d.AppData.notes['get']('History').text,bytes=new Uint8Array(await fixtureBackup.blob.arrayBuffer());bytes[bytes.length-1]^=1;let rejected=false;
+    const d=__PWA6,before=d.AppData.notes.get('History').text,bytes=new Uint8Array(await fixtureBackup.blob.arrayBuffer());bytes[bytes.length-1]^=1;let rejected=false;
     try{await d.BackupController.inspect(new Blob([bytes]),{filename:'corrupt.sdbackup'});}catch(error){rejected=/integrity/.test(error.message);}
-    const unchanged=d.AppData.notes['get']('History').text===before;
-    const legacy=new Blob([JSON.stringify({version:6,records:[],areaNotes:{History:{...d.AppData.notes['get']('History'),text:'Legacy plain note',syncStatus:'synced'}}})],{type:'application/json'});
+    const unchanged=d.AppData.notes.get('History').text===before;
+    const legacy=new Blob([JSON.stringify({version:6,records:[],areaNotes:{History:{...d.AppData.notes.get('History'),text:'Legacy plain note',syncStatus:'synced'}}})],{type:'application/json'});
     const originalSource=await legacy.text();let unsupportedRejected=false;
     try{await d.BackupController.inspect(legacy,{filename:'legacy.json'});}catch(error){unsupportedRejected=/retired|unsupported/.test(error.message);}
-    return {rejected,unchanged,unsupportedRejected,localUnchanged:d.AppData.notes['get']('History').text===before,sourceUnchanged:(await legacy.text())===originalSource,workersRemaining:workerCounts.live};
+    return {rejected,unchanged,unsupportedRejected,localUnchanged:d.AppData.notes.get('History').text===before,sourceUnchanged:(await legacy.text())===originalSource,workersRemaining:workerCounts.live};
   })()`));assert.equal(safety['rejected'],true);assert.equal(safety['unchanged'],true);assert.equal(safety['unsupportedRejected'],true);assert.equal(safety['localUnchanged'],true);assert.equal(safety['sourceUnchanged'],true);assert.equal(safety['workersRemaining'],0);result.checks['corruptAndUnsupportedRejected']=safety;
   assert.deepEqual(await page.evaluate(`__PWA6.AppData.notes.readFreshPayload()`),beforeRejection,'failed import inspections preserve exact canonical note documents');
   const parity=await page.evaluate(`(async()=>{

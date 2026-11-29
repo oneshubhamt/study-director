@@ -55,21 +55,22 @@ function harness(blob=source,{encrypted=false,key=null,sourceBytes=source.size,p
     return resultView(await method(verifier,'verify')({entry,manifest:{encrypted},readRange,checkpoint:structuredClone(durable),onCheckpoint:async(checkpoint:unknown)=>{if(writeFailed)throw new Error('metadata unavailable');durable=structuredClone(state(checkpoint));},...options}));
   }};
 }
+function currentState(h:ReturnType<typeof harness>):IntegrityState{return required(h.durable);}
 for(const length of [0,1,63,64,65,1024]){const hash=new Sha256();hash.update(bytes.slice(0,length));const copy=restoreHash(structuredClone(hashSnapshot(hash)));copy.update(bytes.slice(length,2048));assert.equal(copy.hex(),createHash('sha256').update(bytes.slice(0,2048)).digest('hex'));}
 assert.throws(()=>restoreHash({version:1,length:1,state:Array(8).fill(0),tail:[]}));cases.push('hash snapshots round-trip at block and tail boundaries');
 {
  const h=harness();let result:Result|undefined;for(let i=0;i<5;i++){result=await h.pass();assert.equal(h.held.size,0);if(result.complete)break;assert.ok(required(h.durable).stored.offset>0);}
- assert.equal(required(result).complete,true);assert.deepEqual(h.reads.filter((_,i)=>h.readSizes[i]>64),[0,1048576,2097152]);assert.equal(required(h.durable).phase,'verified');assert.equal(await digest(await required(h.handles.get(required(h.durable).stored.name)).getFile()),fingerprint,'fresh verifier produced the exact original bytes');cases.push('object download resumes across new verifier instances without repeating its verified prefix');
+ assert.equal(required(result).complete,true);assert.deepEqual(h.reads.filter((_,i)=>required(h.readSizes[i])>64),[0,1048576,2097152]);assert.equal(required(h.durable).phase,'verified');assert.equal(await digest(await required(h.handles.get(required(h.durable).stored.name)).getFile()),fingerprint,'fresh verifier produced the exact original bytes');cases.push('object download resumes across new verifier instances without repeating its verified prefix');
 }
 {
  const h=harness();await h.pass();const before=structuredClone(h.durable);h.readFailed=true;await assert.rejects(h.pass(),{code:'DRIVE_TIMEOUT'});assert.deepEqual(h.durable,before);assert.equal(h.held.size,0);h.readFailed=false;
- h.version='v2';await assert.rejects(h.pass(),{code:'REPOSITORY_OBJECT_CHANGED'});assert.equal(h.durable,null);await h.pass();assert.equal(required(h.durable).stored.offset,1048576);cases.push('unavailable reads preserve progress; changed source versions restart it');
+ h.version='v2';await assert.rejects(h.pass(),{code:'REPOSITORY_OBJECT_CHANGED'});assert.equal(h.durable,null);await h.pass();assert.equal(currentState(h).stored.offset,1048576);cases.push('unavailable reads preserve progress; changed source versions restart it');
 }
 {
- const h=harness();await h.pass();h.writeFailed=true;await assert.rejects(h.pass(),/metadata unavailable/);assert.equal(required(h.durable).stored.offset,1048576);h.writeFailed=false;await h.pass();await h.pass();assert.deepEqual(h.reads.filter((_,i)=>h.readSizes[i]>64),[0,1048576,1048576,2097152]);assert.equal(h.held.size,0);cases.push('a failed checkpoint commit safely truncates and repeats only the uncommitted segment');
+ const h=harness();await h.pass();h.writeFailed=true;await assert.rejects(h.pass(),/metadata unavailable/);assert.equal(currentState(h).stored.offset,1048576);h.writeFailed=false;await h.pass();await h.pass();assert.deepEqual(h.reads.filter((_,i)=>required(h.readSizes[i])>64),[0,1048576,1048576,2097152]);assert.equal(h.held.size,0);cases.push('a failed checkpoint commit safely truncates and repeats only the uncommitted segment');
 }
 {
- const h=harness();await h.pass();h.handles.delete(required(h.durable).stored.name);await assert.rejects(h.pass(),/scratch missing/);assert.equal(h.durable,null);await h.pass();assert.equal(required(h.durable).stored.offset,1048576);cases.push('missing scratch data clears only its continuation and retries');
+ const h=harness();await h.pass();h.handles.delete(required(h.durable).stored.name);await assert.rejects(h.pass(),/scratch missing/);assert.equal(h.durable,null);await h.pass();assert.equal(currentState(h).stored.offset,1048576);cases.push('missing scratch data clears only its continuation and retries');
 }
 {
  const corrupt=new Blob([new Uint8Array([255]),source.slice(1)]),h=harness(corrupt,{segments:8});h.entry.storedChecksum=fingerprint;await assert.rejects(h.pass(),{code:'REPOSITORY_INTEGRITY_CORRUPT'});assert.equal(h.held.size,0);cases.push('only a completed stored checksum mismatch proves corruption');

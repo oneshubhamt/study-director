@@ -7,7 +7,8 @@ export function verificationSource(file:string):string{
   const match=source.match(/^\/\/ Stable verification entry; the implementation is strictly checked\.\nimport '\.\.\/\.\.\/helpers\/verification\/([a-z0-9-]+\.mts)';\n$/u);
   if(!match)return source;
   const owner=match[1];
-  if(!owner||path.basename(file,'.mjs')!==path.basename(owner,'.mts'))throw new Error(`Invalid verification owner: ${file}`);
+  const name=path.basename(file,'.mjs'),layer=file.split(path.sep)[1],ownerName=owner&&path.basename(owner,'.mts');
+  if(!owner||(ownerName!==name&&ownerName!==layer+'-'+name))throw new Error(`Invalid verification owner: ${file}`);
   return fs.readFileSync(path.join('tests/helpers/verification',owner),'utf8');
 }
 export function jsonObject(value:unknown):Record<string,unknown>{

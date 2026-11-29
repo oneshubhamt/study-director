@@ -183,6 +183,6 @@
     "tests/helpers/verification/recovery-takeover.mts",
     "tests/helpers/verification/complete-library.mts",
     "tests/helpers/verification/sync-status.mts",
-    "tests/browser/exports/exports.mts"
+    "tests/helpers/verification/browser-exports.mts"
   ]
 }
