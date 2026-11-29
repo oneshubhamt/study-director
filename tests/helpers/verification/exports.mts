@@ -44,8 +44,9 @@ function createWorker(){
   const native=new Worker(`const {parentPort}=require('node:worker_threads');global.self=global;self.postMessage=value=>parentPort.postMessage(value);${workerSource};parentPort.on('message',data=>self.onmessage({data}));`,{eval:true});
   alive++;created++;let stopped=false;
   const wrapper:WorkerPort={postMessage:data=>{workerTypes.push(jsonString(field(data,'type')));if(!hold)native.postMessage(data);},terminate:()=>{if(!stopped){stopped=true;alive--;void native.terminate();}}};
-  native.on('message',data=>wrapper.onmessage?.({data}));native.on('error',error=>wrapper.onerror?.({message:error.message,preventDefault(){}}));lastWorker=wrapper;return wrapper;
+  native.on('message',data=>wrapper.onmessage?.({data}));native.on('error',error=>wrapper.onerror?.({message:errorMessage(error),preventDefault(){}}));lastWorker=wrapper;return wrapper;
 }
+function currentWorker():WorkerPort|null{return lastWorker;}
 const fileStates:Record<string,unknown>[]=[];const coordinator=createCoordinator({createWorker,window:fakeWindow,document,onState:(state:unknown)=>fileStates.push(jsonObject(state))});
 const engine=createProcessingEngine();
 const order:string[]=[],firstGate=gate();const firstJob=coordinator.job(async()=>{order.push('first');await firstGate.waiting;});const secondJob=coordinator.job(async()=>order.push('second'),{wait:true});
@@ -117,7 +118,7 @@ const running=coordinator.job(()=>coordinator.run('checksum',{value:png}),{surfa
 await nextTurn();assert.equal(coordinator.status()['fileBusy'],true,'standalone cancel control must remain visible during processing');coordinator.cancel();assert.ok(fileStates.some(state=>state['fileBusy']&&state['phase']==='Cancelling standalone file…'),'cancellation must immediately show a status in the standalone section');await assert.rejects(running,{name:'AbortError'});assert.equal(coordinator.status()['fileBusy'],false,'cancelled standalone processing must clear its controls');assert.equal(alive,0);
 hold=false;failStart=true;await assert.rejects(coordinator.run('checksum',{value:png}),/startup unavailable/);assert.equal(coordinator.status()['busy'],false);failStart=false;
 assert.equal(typeof await coordinator.run('checksum',{value:png}),'string');assert.equal(alive,0);
-hold=true;const failure=coordinator.run('checksum',{value:png});await nextTurn();required(required(lastWorker as WorkerPort|null).onerror)({preventDefault(){}});await assert.rejects(failure,/processor failed/);hold=false;assert.equal(alive,0);
+hold=true;const failure=coordinator.run('checksum',{value:png});await nextTurn();required(required(currentWorker()).onerror)({preventDefault(){}});await assert.rejects(failure,/processor failed/);hold=false;assert.equal(alive,0);
 await assert.rejects(coordinator.run('parseBlob',{file:new Blob(['{']),maxBytes:100}),/JSON|Expected/);
 await coordinator.job(async()=>{
   const id=await coordinator.run('decode.open',{file:new Blob(['x'.repeat(256)]),maxBytes:128,maxLineBytes:64});

@@ -93,12 +93,15 @@ try{
   // merely because the selected backup already matches local state.
   const before=jsonObject(await page.evaluate(`(async()=>{
     const d=__PWA6;
-    d.AppData.notes.update('History','History','Local edit to preserve on cancel');
+    const current=d.AppData.notes.get('History'),edit=d.AppData.notes.update(current.id,current.label,'Local edit to preserve on cancel',current.updatedAt);
+    if(edit.status!=='changed')throw new Error('Cancellation fixture edit did not commit: '+edit.status);
     await d.AppData.notes.flush({strict:true});
     window.openFixtureCalls=0;
     window.showOpenFilePicker=async()=>{window.openFixtureCalls++;return [{getFile:async()=>new File([fixtureBackup.blob],fixtureBackup.filename)}];};
     return {text:d.AppData.notes.get('History').text,payload:await d.AppData.notes.readFreshPayload()};
   })()`));
+  assert.equal(before['text'],'Local edit to preserve on cancel');
+  assert.equal(await freshNoteOf(page,'History'),'Local edit to preserve on cancel','pre-picker edit is durably stored');
   await page.evaluate(`__PWA6.goTab('library');__PWA6.LibraryView.showSection('data');document.querySelectorAll('details').forEach(el=>el.open=true);document.querySelector('[data-action="pick-import-file"]').scrollIntoView()`);
   await page.settle();await page.click('[data-action="pick-import-file"]');
   await waitFor(()=>required(page).evaluate(`[...document.querySelectorAll('dialog[open]')].some(node=>node.textContent.includes('Use this backup'))`),{timeout:15000,label:'real file-picker restore decision'});
