@@ -105,7 +105,7 @@ choice='remove';await protection.manage();assert.equal(saved,null);assert.equal(
   let revision=1,requestValid=true;
   const guarded=factory({issueToken:()=>revision,assertToken:(token:unknown)=>{if(token!==revision)throw new Error('owner changed');}});
   await guarded.enable(password);
-  const previous=saved,previousWrites=writes;
+  const previous=stored(),previousWrites=writes;
   answers=[{value:otherPassword}];await guarded.unprotect(otherVersion);
   const request=()=>{if(!requestValid)throw new Error('import cancelled');};
   beforePolicyMutation=()=>{revision++;};
@@ -133,7 +133,7 @@ choice='remove';await protection.manage();assert.equal(saved,null);assert.equal(
   await assert.rejects(guarded.enable(password),{name:'AbortError'});
   assert.equal(saved,null);assert.equal(writes,previousWrites);
   beforePolicyMutation=()=>{};assert.equal(await guarded.enable(password),true);
-  const previous=saved,enabledWrites=writes;
+  const previous=stored(),enabledWrites=writes;
   choice='remove';beforePolicyMutation=()=>guarded.lock();
   await assert.rejects(guarded.manage(),{name:'AbortError'});
   assert.equal(saved,previous);assert.equal(writes,enabledWrites);
@@ -142,7 +142,7 @@ choice='remove';await protection.manage();assert.equal(saved,null);assert.equal(
   interactions.choose=async()=>{revision++;return 'change';};
   try{await assert.rejects(guarded.manage(),/owner changed/);}finally{interactions.choose=originalChoose;}
   assert.equal(saved,previous);assert.equal(writes,enabledWrites);
-  saved={...required(previous),key:null};const noKey=saved;guarded.lock();
+  saved={...previous,key:null};const noKey=saved;guarded.lock();
   answers=[{value:password}];beforePolicyMutation=()=>{revision++;};
   await assert.rejects(guarded.ask(),/owner changed/);
   assert.equal(saved,noKey);assert.equal(writes,enabledWrites);
