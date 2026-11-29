@@ -7,6 +7,7 @@ import {method,registeredExports} from '../registered-exports.mts';
 import {field,bool} from '../repository-safety-ports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import {required} from '../repository-note-ports.mts';
+import {deferred} from '../async-tools.mts';
 const Ownership=registeredExports(globalThis,'ownership');
 const StartupHost=registeredExports(globalThis,'startup-host');
 const states=jsonObject(field(Ownership,'OWNERSHIP_STATES'));
@@ -15,7 +16,6 @@ function ownershipPort(input:unknown){
  const owner=method(StartupHost,'createOwnershipController')(input),call=(name:string,...args:unknown[])=>method(owner,name)(...args);
  return {writeLease:(options:{force:boolean;hydrate?:boolean})=>bool(call('writeLease',options)),status:()=>jsonObject(call('status')),canMutate:()=>bool(call('canMutate')),issueWriteToken:(reason:string,options:{allowHydrating:boolean})=>call('issueWriteToken',reason,options),assertWriteToken:(token:unknown)=>call('assertWriteToken',token),evaluate:async()=>call('evaluate'),takeOwnership:async(force:boolean)=>call('takeOwnership',force),release:()=>call('release'),setPrimary:(value:boolean)=>call('setPrimary',value)};
 }
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');},reject:(reason:unknown)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 function subscribe(activation:unknown,listener:(event:unknown)=>void){method(activation,'subscribe')(listener);}
 const freeze=Object.freeze;
 

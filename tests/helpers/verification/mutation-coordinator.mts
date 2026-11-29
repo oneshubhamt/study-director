@@ -7,6 +7,7 @@ import {method,registeredExports} from '../registered-exports.mts';
 import {field,bool} from '../repository-safety-ports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import {required} from '../repository-note-ports.mts';
+import {deferred} from '../async-tools.mts';
 const mod=registeredExports(globalThis,'mutation-coordinator'),freeze=Object.freeze;
 type Lease={id:string;owner:string;kind:string;expiresAt:number;renew?:boolean};
 type AcquireResult={acquired:boolean;holder?:{expiresAt:number}|null};
@@ -21,7 +22,6 @@ function coordinatorPort(input:unknown){
  return {runExclusive:async(kind:string,operation:(authority:Authority)=>unknown)=>call('runExclusive',kind,(value:unknown)=>operation(authorityPort(value))),status:()=>jsonObject(call('status')),writesBlocked:()=>bool(call('writesBlocked')),foreignActive:()=>bool(call('foreignActive')),blocksUi:()=>bool(call('blocksUi')),assertAuthority:()=>call('assertAuthority'),failClosed:(reason:string,kind:string)=>call('failClosed',reason,kind),clearFault:(kind:string)=>call('clearFault',kind),journalFence:()=>{const fence=call('journalFence');return {assert:()=>method(fence,'assert')()};}};
 }
 
-function deferred<T=void>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 function fixture({durableHeartbeatFailure=false,localHeartbeatFailure=false}={}){
   let intervalCallback:(()=>void)|null=null,releases=0,acquires=0,localWrites=0,localValue:unknown=null;
   const coordinator=coordinatorPort(freeze({

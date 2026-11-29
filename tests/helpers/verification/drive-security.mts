@@ -6,8 +6,8 @@ import {required} from '../repository-note-ports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import {numberValue} from '../asset-storage-port.mts';
 import type {DriveState} from '../drive-server.mts';
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 import {createFakeClock} from '../fake-clock.mts';
+import {deferred} from '../async-tools.mts';
 let folderVerificationMeasurement:{directChecks:number;scopedChecks:number;contradictionChecks:number}|null=null;
 async function waitFor(predicate:()=>unknown,message:string){
   for(let attempt=0;attempt<100;attempt++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,0));}

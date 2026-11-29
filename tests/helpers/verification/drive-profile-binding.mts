@@ -13,9 +13,9 @@ import {field,bool,errorMessage} from '../repository-safety-ports.mts';
 import {required} from '../repository-note-ports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import type {DriveState} from '../drive-server.mts';
+import {deferred} from '../async-tools.mts';
 const cases:string[]=[];
 const settle=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 type Kind='object'|'checkpoint'|'commit';
 function repositoryPort(owner:unknown){return {list:async(options:{kind:Kind})=>method(owner,'list')(options)};}
 function harness(options:Parameters<typeof createDriveHarness>[0]={}){

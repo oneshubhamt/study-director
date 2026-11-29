@@ -5,6 +5,7 @@ import {jsonObject} from './read-verification.mts';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {deferred} from '../async-tools.mts';
 
 const HERE=path.dirname(fileURLToPath(import.meta.url));
 const ROOT=path.resolve(HERE,'../../..');
@@ -14,7 +15,6 @@ for(const file of ['source/core/internal.ts','source/core/session-lifecycle.ts']
 const Lifecycle=registeredExports(globalThis,'session-lifecycle');
 const primary=true;
 function revisionOf(value:unknown){const revision=jsonObject(value)['revision'];if(typeof revision!=='number')throw Error('Invalid lifecycle revision');return revision;}
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 let repository={Area:{key:'Area',text:'before'}};
 const oldField={value:'stale rendered value',bound:true,disabled:false,revision:0};
 const currentField={value:'before',bound:true,disabled:false,revision:0};

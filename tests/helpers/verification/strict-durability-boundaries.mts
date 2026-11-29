@@ -7,8 +7,8 @@ import {required} from '../repository-note-ports.mts';
 import {method,registeredExports} from '../registered-exports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import {createFakeClock} from '../fake-clock.mts';
+import {deferred} from '../async-tools.mts';
 
-function deferred(){let release:()=>void=()=>{throw new Error('Gate not initialized');};const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};}
 type PausedRead={enter:()=>void;wait:Promise<void>};
 type Authority=RepositoryControls&{ownershipRevision:number};
 const clock=createFakeClock('2026-09-15T12:00:00.000Z');
@@ -100,7 +100,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
     records:Object.freeze({
       get:async(target:string,options?:{strict?:boolean})=>{
         const value=await app.dailyRecords.get(target,options);
-        if(!intercepted&&options?.strict===true){intercepted=true;entered.release();await release.promise;}
+        if(!intercepted&&options?.strict===true){intercepted=true;entered.resolve();await release.promise;}
         if(pausedRead&&options?.strict===true){const pending=pausedRead;pausedRead=null;pending.enter();await pending.wait;}
         return value;
       },
@@ -134,7 +134,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
   await entered.promise;
   const newer={...base,sourceRevision:5,evidence:'newer-study-evidence',updatedAt:'2026-09-16T08:01:00.000Z'};
   await app.dailyRecords.save(newer);
-  release.release();
+  release.resolve();
   await assert.rejects(stale,(error:unknown)=>errorCode(error)==='DAILY_RECORD_CHANGED');
   const final=await app.dailyRecords.getRequired(date,{strict:true});
   assert.equal(final['sourceRevision'],5);
@@ -144,7 +144,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
   // Neither its failure nor its stale completion may report into the new Diary.
   for(const fail of [false,true]){
     const started=deferred(),wait=deferred();
-    pausedSave={enter:started.release,wait:wait.promise,fail};
+    pausedSave={enter:started.resolve,wait:wait.promise,fail};
     const field=new TextArea(),oldStates:unknown[]=[],newStates:unknown[]=[];
     editor.bind(field,date,await app.dailyRecords.get(date),{onState:state=>oldStates.push(state)});
     editor.schedule(field,'new reflection '+String(fail));
@@ -153,7 +153,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
     await started.promise;
     editor.bind(field,'2026-09-17',{...base,date:'2026-09-17',reflection:'successor'}, {onState:state=>newStates.push(state)});
     const successor={...field.dataset},previousStates=[...oldStates];
-    wait.release();await rejected;
+    wait.resolve();await rejected;
     assert.deepEqual(field.dataset,successor,'old save feedback must not overwrite successor sync state');
     assert.equal(field.value,'successor');
     assert.deepEqual(oldStates,previousStates,'disposed Diary callbacks must stay silent');
@@ -178,7 +178,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
     for(const reacquire of [false,true]){
       const before=await app.dailyRecords.getRequired(date,{strict:true}),beforeMutations=mutations;
       const started=deferred(),wait=deferred();
-      pausedRead={enter:started.release,wait:wait.promise};
+      pausedRead={enter:started.resolve,wait:wait.promise};
       const operation=action==='save'
         ?reflectionCommit(date,'stale owner reflection',{expectedCanonical:jsonString(before['reflection'])})
         :editor.deleteEntry(date);
@@ -186,7 +186,7 @@ assert.equal(preserved['sourceRevision'],richerDay.sourceRevision,'stale Diary d
       await started.promise;
       canWrite=false;ownerRevision++;
       if(reacquire){canWrite=true;ownerRevision++;}
-      wait.release();await rejected;
+      wait.resolve();await rejected;
       assert.equal(mutations,beforeMutations,'the former owner must not reach a new repository mutation');
       assert.deepEqual(await app.dailyRecords.get(date,{strict:true}),before,'the canonical Saved Day must remain unchanged');
       canWrite=true;ownerRevision++;

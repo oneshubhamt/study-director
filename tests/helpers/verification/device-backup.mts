@@ -10,7 +10,7 @@ import {field} from '../repository-safety-ports.mts';
 import {required} from '../repository-note-ports.mts';
 import {jsonObject,jsonString} from './read-verification.mts';
 import {folderStoragePort,deviceControllerPort,deviceRuntimePort} from '../device-folder-ports.mts';
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
+import {deferred} from '../async-tools.mts';
 function world(options:Parameters<typeof createDeviceFolderWorld>[0]={}){
  const w=createDeviceFolderWorld(options);
  return {...w,get pickerCalls(){return w.pickerCalls;},controller:deviceControllerPort(w.controller),runtime:deviceRuntimePort(w.runtime),storageFor:(...args:Parameters<typeof w.storageFor>)=>folderStoragePort(w.storageFor(...args)),

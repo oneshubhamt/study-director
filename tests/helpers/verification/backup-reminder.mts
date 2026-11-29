@@ -7,6 +7,7 @@ import {method,registeredExports} from '../registered-exports.mts';
 import {field} from '../repository-safety-ports.mts';
 import {jsonString,jsonObject} from './read-verification.mts';
 import {required} from '../repository-note-ports.mts';
+import {deferred} from '../async-tools.mts';
 type Copy=Readonly<{at:string;sourceRevision:string;format:number|null;verified?:boolean}>;
 type Receipts=Readonly<{version:number;file:Copy|null;providers:Readonly<Record<string,Copy>>}>;
 type ReminderOptions={file?:Copy|null;providers?:Record<string,Copy>;lastLocalSaveAt?:string|null;device?:boolean;drive?:boolean;savedDays?:number};
@@ -15,7 +16,6 @@ function nudgePort(input:unknown){
  const owner=method(Readiness,'createBackupNudge')(input);
  return {run:async(force:boolean)=>method(owner,'run')(force),reset:()=>method(owner,'reset')(),message:()=>jsonString(method(owner,'message')())};
 }
-function deferred<T>(){let resolve:(value:T)=>void=()=>{throw new Error('Uninitialized gate');};const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};}
 const freeze=Object.freeze;
 
 // The 7-day backup reminder is one rule for every kind of backup: it never
