@@ -11,6 +11,9 @@ export interface MetaView{
  remove(name:string,suffix?:string):IDBRequest<undefined>;
 }
 export type MetaOperation<T>=(view:Readonly<MetaView>,transaction:DbTransaction,finish:Finish<T>)=>void;
+// Writes one owner adds, through its own view, to a readwrite transaction
+// another owner opened; fail aborts that transaction.
+export type MetaCompanion=(transaction:DbTransaction,fail:(error:unknown)=>void)=>void;
 export interface MetaOwner{
  readonly format:'study-director.app-meta-owner';readonly contractVersion:1;readonly owner:string;
  read(name:string,suffix?:string):Promise<unknown>;readEntry(name:string,suffix?:string):Promise<MetaEntry|null>;

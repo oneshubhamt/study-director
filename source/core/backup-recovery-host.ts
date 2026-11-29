@@ -271,7 +271,18 @@ const createModule=()=>{
         const attachmentDeletions:AttachmentDeletion[]=rows(payloadRow['attachmentDeletions']).flatMap(entry=>{const item=entry&&typeof entry==='object'?entry as Record<string,unknown>:null,assetId=String(item?.['assetId']||''),deletedAt=String(item?.['deletedAt']||'');return assetId&&deletedAt?[{assetId,deletedAt}]:[];});
         return {state,payload:{blob,filename:String(payloadRow['filename']||''),savedDayDeletions,noteDeletions,attachmentDeletions}};
       },
-      restoreJournalMark:async(id,phase,options)=>{const fence=input.journalFence(options),marked=await input.appData.restoreJournal.mark(id,phase,fence);fence.assert();if(phase==='verified')input.events.settleStorageReset();return marked;},
+      restoreJournalMark:async(id,phase,options)=>{
+        if(phase==='verified')throw new TypeError('A restore journal is verified, with its shared base, through restoreJournalVerify.');
+        const fence=input.journalFence(options),marked=await input.appData.restoreJournal.mark(id,phase,fence);fence.assert();return marked;
+      },
+      // The shared base commits in the transaction that marks the journal
+      // verified. Startup rolls back a journal that is not yet verified and
+      // only retires a verified one, so the data and the base always match.
+      restoreJournalVerify:async(id,base)=>{
+        const staged=base?await input.baseline.stage(base.checkpointId,base.spec):null;
+        if(base&&!staged)throw new Error('The shared-ancestry update was refused.');
+        const fence=input.journalFence(),marked=await input.appData.restoreJournal.mark(id,'verified',fence,staged?.join);fence.assert();input.events.settleStorageReset();return marked;
+      },
       restoreJournalClear:async(id,options)=>{
         const fence=input.journalFence(options),raw=await input.appData.restoreJournal.read();
         const state=raw&&typeof raw==='object'&&'state' in raw?raw.state:null;

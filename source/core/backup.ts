@@ -37,7 +37,7 @@ const createModule=(input:BackupModuleInput)=>{
   const Canonical=input.canonical,ManagedRepositoryModule=input.managedRepository,BackupProviderModule=input.backupProvider,RepositoryBackgroundModule=input.repositoryBackground,BackupCaptureModule=input.backupCapture;
   const PORT_FIELDS=freeze({
     configuration:freeze(['appVersion','backupVersion','limits','starterSchedule']),
-    persistence:freeze(['activeSessionLoad','activeSessionSave','activeSessionClear','activeSessionSettled','dailyRecordBackupDates','dailyRecordBackupMonth','dailyRecordDocuments','dailyRecordImportBatches','dailyRecordRemove','dailyRecordTimestamp','notesExportPayload','notesReadFreshPayload','notesReadFreshItems','notesFlush','notesNormalizePayload','notesAlignByTitle','notesTrashKey','notesFailure','restoreJournalPrepare','restoreJournalRead','restoreJournalMark','restoreJournalClear','personalSettle','personalExport','personalImport','personalVerify','sourceRevision','snapshotRevision','storageGeneration','canonicalMutationEpochRead','canonicalPreparationRebase','preparationUnitStamps','preparationUnitReplace','installationId','deletionRecoveryFlush','deletionRecoverySavedDays','deletionRecoveryReplaceSavedDays','deletionRecoveryNotes','deletionRecoveryReplaceNotes','deletionRecoveryAttachments','deletionRecoveryReplaceAttachments','deletionRecoveryClearAttachment','reconciliationBaseRead','reconciliationBaseReadNotes','reconciliationBaseReadDayAncestry','reconciliationBaseWrite','pendingReviewsList','pendingReviewsReadItems','pendingReviewsMerge','pendingReviewsReplace','pendingReviewsResolve']),
+    persistence:freeze(['activeSessionLoad','activeSessionSave','activeSessionClear','activeSessionSettled','dailyRecordBackupDates','dailyRecordBackupMonth','dailyRecordDocuments','dailyRecordImportBatches','dailyRecordRemove','dailyRecordTimestamp','notesExportPayload','notesReadFreshPayload','notesReadFreshItems','notesFlush','notesNormalizePayload','notesAlignByTitle','notesTrashKey','notesFailure','restoreJournalPrepare','restoreJournalRead','restoreJournalMark','restoreJournalVerify','restoreJournalClear','personalSettle','personalExport','personalImport','personalVerify','sourceRevision','snapshotRevision','storageGeneration','canonicalMutationEpochRead','canonicalPreparationRebase','preparationUnitStamps','preparationUnitReplace','installationId','deletionRecoveryFlush','deletionRecoverySavedDays','deletionRecoveryReplaceSavedDays','deletionRecoveryNotes','deletionRecoveryReplaceNotes','deletionRecoveryAttachments','deletionRecoveryReplaceAttachments','deletionRecoveryClearAttachment','reconciliationBaseRead','reconciliationBaseReadNotes','reconciliationBaseReadDayAncestry','reconciliationBaseWrite','pendingReviewsList','pendingReviewsReadItems','pendingReviewsMerge','pendingReviewsReplace','pendingReviewsResolve']),
     codecs:freeze(['activeSession','backup','dailyRecord','pendingReview']),
     reconciliation:freeze(['createPlan','resolvePlan','summarizePlan','savedDayContentValue']),
     noteReconciliation:freeze(['resolve','merge']),
@@ -95,7 +95,7 @@ const createModule=(input:BackupModuleInput)=>{
       activeSessionLoad,activeSessionSave,activeSessionClear,activeSessionSettled,dailyRecordBackupDates,dailyRecordBackupMonth,dailyRecordDocuments,
       dailyRecordImportBatches,dailyRecordRemove,dailyRecordTimestamp,notesExportPayload,notesReadFreshPayload,notesReadFreshItems,notesFlush,
       notesNormalizePayload,notesAlignByTitle,notesTrashKey,notesFailure,restoreJournalPrepare,restoreJournalRead,
-      restoreJournalMark,restoreJournalClear,personalSettle,personalExport,personalImport,personalVerify,canonicalMutationEpochRead,canonicalPreparationRebase,preparationUnitStamps,preparationUnitReplace,installationId,deletionRecoveryFlush,deletionRecoverySavedDays,deletionRecoveryReplaceSavedDays,deletionRecoveryNotes,deletionRecoveryReplaceNotes,deletionRecoveryAttachments,deletionRecoveryReplaceAttachments,deletionRecoveryClearAttachment,reconciliationBaseRead,reconciliationBaseReadNotes,reconciliationBaseReadDayAncestry,reconciliationBaseWrite,pendingReviewsList,pendingReviewsReadItems,pendingReviewsMerge,pendingReviewsReplace,pendingReviewsResolve
+      restoreJournalMark,restoreJournalVerify,restoreJournalClear,personalSettle,personalExport,personalImport,personalVerify,canonicalMutationEpochRead,canonicalPreparationRebase,preparationUnitStamps,preparationUnitReplace,installationId,deletionRecoveryFlush,deletionRecoverySavedDays,deletionRecoveryReplaceSavedDays,deletionRecoveryNotes,deletionRecoveryReplaceNotes,deletionRecoveryAttachments,deletionRecoveryReplaceAttachments,deletionRecoveryClearAttachment,reconciliationBaseRead,reconciliationBaseReadNotes,reconciliationBaseReadDayAncestry,reconciliationBaseWrite,pendingReviewsList,pendingReviewsReadItems,pendingReviewsMerge,pendingReviewsReplace,pendingReviewsResolve
     }=ports.persistence;
     const {activeSession:ActiveSessionCodec,backup:BackupCodec,dailyRecord:DailyRecordCodec,pendingReview:PendingReviewCodec}=ports.codecs;
     const Reconciliation=ports.reconciliation;
@@ -118,7 +118,7 @@ const createModule=(input:BackupModuleInput)=>{
       activeSession:freeze({load:activeSessionLoad,save:activeSessionSave,clear:activeSessionClear,settled:activeSessionSettled}),
       dailyRecords:freeze({backupDates:dailyRecordBackupDates,backupMonth:dailyRecordBackupMonth,documents:dailyRecordDocuments,importBatches:dailyRecordImportBatches,remove:dailyRecordRemove,timestamp:dailyRecordTimestamp}),
       notes:freeze({exportPayload:notesExportPayload,readFreshPayload:notesReadFreshPayload,readFreshItems:notesReadFreshItems,flush:notesFlush,normalizePayload:notesNormalizePayload,alignByTitle:notesAlignByTitle,failure:notesFailure}),
-      restoreJournal:freeze({prepare:restoreJournalPrepare,read:restoreJournalRead,mark:restoreJournalMark,clear:restoreJournalClear}),
+      restoreJournal:freeze({prepare:restoreJournalPrepare,read:restoreJournalRead,mark:restoreJournalMark,verify:restoreJournalVerify,clear:restoreJournalClear}),
       pendingReviews:freeze({list:pendingReviewsList,readItems:pendingReviewsReadItems,merge:pendingReviewsMerge,replace:pendingReviewsReplace,resolve:pendingReviewsResolve}),
       provenance:freeze({installationId}),mutationEpoch:freeze({read:canonicalMutationEpochRead,rebasePreparation:canonicalPreparationRebase}),preparationUnits:freeze({list:preparationUnitStamps,replace:preparationUnitReplace}),deletionRecovery:freeze({flush:deletionRecoveryFlush,savedDays:deletionRecoverySavedDays,replaceSavedDays:deletionRecoveryReplaceSavedDays,notes:deletionRecoveryNotes,replaceNotes:deletionRecoveryReplaceNotes,attachments:deletionRecoveryAttachments,replaceAttachments:deletionRecoveryReplaceAttachments,clearAttachment:deletionRecoveryClearAttachment}),reconciliationBase:freeze({read:reconciliationBaseRead,readNotes:reconciliationBaseReadNotes,readDayAncestry:reconciliationBaseReadDayAncestry,write:reconciliationBaseWrite})
     });
@@ -2654,23 +2654,21 @@ async function restoreBackupAttemptWithOperation(candidate:Candidate,operation:I
     });
     const changed=!!(dailyResult.changed||assetResult.changed||noteResult.changed||sessionResult.changed||personalChanged||reviewResult.changed);
     if(changed)await rebaseRepositoryPreparationAcceleration('combine');
-    assertAuthority();retiring=true;await AppData.restoreJournal.mark(restoreId,'verified');await retireRestoreJournal(restoreId);journalPrepared=false;
+    // What both sides now share commits with the verified phase. If it
+    // cannot, the verified merge stands without it.
+    const checkpointId=sharedBase?String(parsed&&parsed.protectedCheckpointManifest&&parsed.protectedCheckpointManifest.checkpointId||preview&&preview.checkpoint&&preview.checkpoint.checkpointId||''):'';
+    let baseFailure:unknown=null;
+    assertAuthority();retiring=true;
+    if(sharedBase&&checkpointId)try{await AppData.restoreJournal.verify(restoreId,freeze({checkpointId,spec:sharedBase}));}catch(error){baseFailure=error;await AppData.restoreJournal.verify(restoreId,null);}
+    else await AppData.restoreJournal.verify(restoreId,null);
+    await retireRestoreJournal(restoreId);journalPrepared=false;
     let ancestryWarning='';
-    if(sharedBase){
-      const checkpointId=String(parsed&&parsed.protectedCheckpointManifest&&parsed.protectedCheckpointManifest.checkpointId||preview&&preview.checkpoint&&preview.checkpoint.checkpointId||'');
-      try{
-        // A false receipt (e.g. obsolete incremental ancestor) and a
-        // thrown failure both mean that future three-way merges lack proof.
-        if(!checkpointId||await AppData.reconciliationBase.write(checkpointId,sharedBase)!==true)
-          throw new Error('The local shared-ancestry checkpoint was not established.');
-        const established=await AppData.reconciliationBase.read();
-        if(established?.checkpointId!==checkpointId)
-          throw new Error('The shared-ancestry checkpoint could not be read back.');
-      }catch(error){
-        AppDiagnostics.capture('backup.reconciliation-base-write',error,'warn');
-        OperationDiagnostics.mark('reconciliation-ancestry-not-established',{checkpointIdPresent:!!checkpointId});
-        ancestryWarning=' Shared ancestry could not be saved locally. The merged data was verified, but a later sync may ask you to review differences again. Retry Drive sync after local storage recovers.';
-      }
+    // A refused, failed or unapplied update all mean that future three-way
+    // merges lack proof.
+    if(sharedBase&&(await AppData.reconciliationBase.read().catch(()=>null))?.checkpointId!==checkpointId){
+      AppDiagnostics.capture('backup.reconciliation-base-write',baseFailure||new Error('The local shared-ancestry checkpoint was not established.'),'warn');
+      OperationDiagnostics.mark('reconciliation-ancestry-not-established',{checkpointIdPresent:!!checkpointId});
+      ancestryWarning=' Shared ancestry could not be saved locally. The merged data was verified, but a later sync may ask you to review differences again. Retry Drive sync after local storage recovers.';
     }
     AssetData.scheduleMaintenance(0);
     let summary='';
@@ -2884,7 +2882,7 @@ async function restoreExactVersionWithOperation(candidate:Candidate|null,operati
       committedDescription='The selected portable version was written and verified';
       OperationDiagnostics.mark('canonical-verification-complete');
       await rebaseRepositoryPreparationAcceleration('replace');
-      assertAuthority();retiring=true;await AppData.restoreJournal.mark(restoreId,'verified');await retireRestoreJournal(restoreId);journalPrepared=false;
+      assertAuthority();retiring=true;await AppData.restoreJournal.verify(restoreId,null);await retireRestoreJournal(restoreId);journalPrepared=false;
       // A restored version is this device's own change: the base stays what
       // was last shared, so the next sync carries the restore to Drive.
       const live=Object.keys(notes).filter(key=>notesTrashKey(key)).length,plural=(count:number,word:string)=>`${count} ${word}${count===1?'':'s'}`;

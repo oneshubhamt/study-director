@@ -1,6 +1,6 @@
 import type {ModuleRegistration} from '../../types/module-registration.ts';
 import type {JournalFence} from '../../types/mutation-coordinator.ts';
-import type {MetaContext,MetaOperation,MetaWriteOptions} from '../../types/app-meta.ts';
+import type {MetaCompanion,MetaContext,MetaOperation,MetaWriteOptions} from '../../types/app-meta.ts';
 import type {Limits} from '../../types/record-models.ts';
 import type {LibraryJournalState,RestoreJournalState,AcquiredLease,JournalInput,JournalFields,LibraryPreparation,RestorePreparation,MutationRequest} from '../../types/repository-journals.ts';
 const sdRepositoryJournalsFactory=(()=>{
@@ -163,7 +163,24 @@ const createModule=()=>{
         body.request.onerror=()=>fail(body.request.error||new Error('Restore journal payload read failed.'));
       },{abortMessage:'Restore journal read aborted'});
     }
-    async function markRestoreJournal(id:unknown,phase:unknown,fence?:JournalFence){const journalId=String(id||''),cleanPhase=String(phase||'').trim();if(!validRestoreJournalId(journalId)||!/^[a-z][a-z0-9-]{1,48}$/u.test(cleanPhase))throw new Error('Restore journal phase is invalid.');return journalWrite(fence,(meta,tx,finish)=>{const handle=meta.get('restoreJournalState');handle.request.onerror=()=>finish(false,handle.request.error||new Error('restore journal phase read failed'));handle.request.onsuccess=()=>{let current;try{current=fields(handle.value());fence?.assert();}catch(error){try{tx.abort();}catch{}finish(false,error);return;}if(!current||current.id!==journalId){finish(false,new Error('Restore journal identity changed unexpectedly.'));return;}const updated={...current,phase:cleanPhase,updatedAt:new Date().toISOString()};meta.put('restoreJournalState',updated,{updatedAt:updated.updatedAt});tx.oncomplete=()=>finish(true,freeze(updated));};},{strict:true,abortMessage:'restore journal phase update aborted'});}
+    // A companion adds another owner's writes to the transaction, so they
+    // commit only together with the new phase.
+    async function markRestoreJournal(id:unknown,phase:unknown,fence?:JournalFence,companion?:MetaCompanion){
+      const journalId=String(id||''),cleanPhase=String(phase||'').trim();
+      if(!validRestoreJournalId(journalId)||!/^[a-z][a-z0-9-]{1,48}$/u.test(cleanPhase))throw new Error('Restore journal phase is invalid.');
+      return journalWrite(fence,(meta,tx,finish)=>{
+        const fail=(error:unknown)=>{try{tx.abort();}catch{}finish(false,error);};
+        const handle=meta.get('restoreJournalState');
+        handle.request.onerror=()=>finish(false,handle.request.error||new Error('restore journal phase read failed'));
+        handle.request.onsuccess=()=>{
+          let current;try{current=fields(handle.value());fence?.assert();}catch(error){fail(error);return;}
+          if(!current||current.id!==journalId){finish(false,new Error('Restore journal identity changed unexpectedly.'));return;}
+          const updated={...current,phase:cleanPhase,updatedAt:new Date().toISOString()};
+          try{meta.put('restoreJournalState',updated,{updatedAt:updated.updatedAt});companion?.(tx,fail);}catch(error){fail(error);return;}
+          tx.oncomplete=()=>finish(true,freeze(updated));
+        };
+      },{strict:true,abortMessage:'restore journal phase update aborted'});
+    }
     async function clearRestoreJournal(id='',fence?:JournalFence){
       const expected=String(id||'');
       return journalWrite(fence,(meta,tx,finish)=>{

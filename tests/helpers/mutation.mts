@@ -24,6 +24,11 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'reflection-skips-ended-session',file:'source/core/review.ts',find:'    if(!reviewHasStudyDay())return null;\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'reflection-waits-for-session-hold',file:'source/core/review.ts',find:'    await sessionWritesHeld();\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'update-lease-leaves-with-page',file:'source/core/mutation-coordinator.ts',find:'      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;',replace:'      state.leaving=true;return true;',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
+  Object.freeze({id:'shared-base-commits-with-verified-journal',file:'source/core/backup.ts',
+    find:'    if(sharedBase&&checkpointId)try{await AppData.restoreJournal.verify(restoreId,freeze({checkpointId,spec:sharedBase}));}catch(error){baseFailure=error;await AppData.restoreJournal.verify(restoreId,null);}\n    else await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n',
+    replace:'    await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n    if(sharedBase&&checkpointId)await AppData.reconciliationBase.write(checkpointId,sharedBase).catch((error:unknown)=>{baseFailure=error;});\n',
+    tests:Object.freeze(['tests/integration/backup/sync-shared-base.mjs'])}),
+  Object.freeze({id:'verified-journal-joins-shared-base',file:'source/core/repository-journals.ts',find:'companion?.(tx,fail);',replace:'',tests:Object.freeze(['tests/helpers/verification/reconciliation-baseline-v2.mts'])}),
   Object.freeze({id:'continue-here-retries-after-catch-up',file:'source/core/session-actions.ts',find:"    if(errorCodeOf(error)!=='SESSION_CONTINUE_SYNC_REQUIRED')throw error;",replace:'    throw error;',tests:Object.freeze(['tests/integration/app/previous-day-convergence.mjs'])}),
   Object.freeze({id:'handoff-decides-from-settled-copy',file:'source/core/session-handoff.ts',find:'      requested=settledHere;localBefore=settledHere;\n',replace:'',tests:Object.freeze(['tests/integration/app/session-handoff-runtime.mjs'])}),
   Object.freeze({id:'update-lease-leaves-during-release',file:'source/core/mutation-coordinator.ts',find:"      if(!state||state.kind!==String(kind||''))return false;",replace:"      if(!state||state.phase==='retired'||state.kind!==String(kind||''))return false;",tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
@@ -228,6 +233,12 @@ const witnesses:Readonly<Record<string,readonly string[]>>={
   ],
   "update-lease-leaves-with-page": [
     "assert.equal(f.lease(),null,'leaving the page drops its lease at once');"
+  ],
+  "shared-base-commits-with-verified-journal": [
+    "assert.notEqual(b.reconciliationBase?.checkpointId,before,'the base the merge was made against is already established when the page closes');"
+  ],
+  "verified-journal-joins-shared-base": [
+    "'a base that fails to commit fails the phase');"
   ],
   "continue-here-retries-after-catch-up": [
     "assert.equal(syncs,1,"

@@ -226,7 +226,7 @@ function createState({withActive=false}={}){
 // and session fingerprints.
 function baseStore(state){
   const base=()=>state.reconciliationBase;
-  return {
+  const store={
     reconciliationBaseRead:async()=>base()?freeze({format:'study-director.reconciliation-base',version:base().version||3,checkpointId:base().checkpointId,establishedAt:base().establishedAt||new Date().toISOString(),noteCount:Number(base().noteCount??Object.keys(base().notes||{}).length),noteKeyFingerprint:String(base().noteKeyFingerprint||'0'.repeat(64)),personalFingerprint:String(base().personalFingerprint||''),sessionFingerprint:String(base().sessionFingerprint||''),sessionContentFingerprint:base().sessionContentFingerprint??null,personalFields:base().personalFields||null}):null,
     reconciliationBaseReadNotes:async keys=>freeze(Object.fromEntries(keys.filter(key=>Object.prototype.hasOwnProperty.call(base()?.notes||{},key)).map(key=>[key,freeze({label:String(base().notes[key]?.label??''),text:String(base().notes[key]?.text??'')})]))),
     reconciliationBaseReadDayAncestry:async(dates,checkpointId)=>{assert.equal(checkpointId,base()?.checkpointId,'a stale shared ancestor cannot be used');return freeze(Object.fromEntries((dates||[]).filter(date=>Object.hasOwn(base()?.days||{},date)).map(date=>[date,freeze({full:base().days[date],semantic:base()?.semanticDays?.[date]??null})])));},
@@ -242,8 +242,16 @@ function baseStore(state){
       const keys=spec.full?[...spec.noteKeys].sort():null,kept=(value,old)=>value===null?String(old||''):String(value);
       state.reconciliationBase=freeze({version:spec.version===4?5:4,checkpointId,establishedAt:new Date().toISOString(),noteCount:keys?keys.length:Number(spec.noteCount),noteKeyFingerprint:keys?await processing.run('checksum',{value:JSON.stringify(keys),algorithm:'sha256'}):String(spec.noteKeyFingerprint),personalFingerprint:kept(spec.personalFingerprint,current?.personalFingerprint),personalFields:spec.personalFingerprint===null?current?.personalFields||null:spec.personalFields,sessionFingerprint:kept(spec.sessionFingerprint,current?.sessionFingerprint),sessionContentFingerprint:spec.version===4?(spec.sessionContentFingerprint===null?current?.sessionContentFingerprint??null:spec.sessionContentFingerprint):null,notes:freeze(notes),days:freeze(days),semanticDays:freeze(semanticDays)});
       return true;
+    },
+    // Verifying a restore commits the base with the phase, as the host does:
+    // a refused or failed base leaves the phase unchanged.
+    restoreJournalVerify:async(id,update)=>{
+      assert.equal(id,state.journal?.state?.id);
+      if(update&&await store.reconciliationBaseWrite(update.checkpointId,update.spec)!==true)throw new Error('QA_FIXTURE shared base refused');
+      state.journal.state.phase='verified';return state.journal.state;
     }
   };
+  return store;
 }
 
 // inertTimers: scheduled engine work never fires, so a test drives every
@@ -272,7 +280,7 @@ function createHarness(state,{decisions={},noteResolver=null,restoredFromFile=nu
       dailyRecordImportBatches:async values=>{if(values.length)events.push('days-import');for(const value of values){state.records.set(value.date,freeze({...value}));state.deletions=state.deletions.filter(item=>item.date!==value.date);}return {batches:values.length?1:0};},
       dailyRecordRemove:async date=>(events.push('days-remove'),state.records.delete(date),true),dailyRecordTimestamp:value=>Date.parse(value?.updatedAt||value?.savedAt||'')||0,
       notesExportPayload:()=>state.notes,notesReadFreshPayload:async()=>state.notes,notesReadFreshItems:async keys=>verificationFault==='notes'&&verifying()?(keys||[]).map(()=>null):(keys||[]).map(key=>state.notes[key]||null),notesFlush:async()=>{events.push('preflight-notes-flush');if(injectedFailure==='notes')throw new Error('QA_FIXTURE notes preflight failure');return true;},notesNormalizePayload:normalizeNotes,notesTrashKey:key=>String(key).startsWith('~')?'':'~deleted '+key,notesAlignByTitle:value=>value,notesFailure:()=>({failed:false}),
-      restoreJournalPrepare:async value=>(state.journal={state:{id:value.id},payload:value}),restoreJournalRead:async()=>state.journal,restoreJournalMark:async(id,phase)=>(state.journal.state.phase=phase,state.journal.state),restoreJournalClear:async()=>(state.journal=null,true),
+      restoreJournalPrepare:async value=>(state.journal={state:{id:value.id},payload:value}),restoreJournalRead:async()=>state.journal,restoreJournalMark:async(id,phase)=>(state.journal.state.phase=phase,state.journal.state),restoreJournalClear:async()=>{state.journal=null;if(!state.closeAtRetirement)return true;state.closeAtRetirement();return new Promise(()=>{});},
       personalSettle:async()=>{events.push('personal-settle');
         if(injectedFailure==='personal'||state.failPersonalSettle)throw new Error('QA_FIXTURE personal preflight failure');
         if(Object.prototype.hasOwnProperty.call(state,'pendingPlanDraft')){
@@ -2188,6 +2196,25 @@ let mergeRuleCases=0;
     'false ancestry write receipts must be reported');
   b.failBaseWrite='';
   assert.equal((await B.sync()).cancelled,false,'a later sync may establish the local ancestry');
+}
+
+// What both sides share is established with the verified merge: a page
+// closed the moment the restore journal is retired (startup then keeps the
+// merged data) already holds the base that the data was merged against.
+{
+  syncWorld.drive.clear();syncWorld.claims.clear();
+  const {device}=syncWorld,baseline=personal('Durable ancestry');
+  const a={installationId:'inst_durable_base_a',records:new Map(),deletions:[],noteDeletions:[],notes:{},activeSession:null,personal:baseline,journal:null};
+  const b={installationId:'inst_durable_base_b',records:new Map(),deletions:[],noteDeletions:[],notes:{},activeSession:null,personal:baseline,journal:null};
+  const A=device(a),B=device(b);
+  await A.upload();assert.equal((await B.sync()).cancelled,false);
+  a.personal=freeze({...a.personal,preferences:freeze({...a.personal.preferences,quote:'Remote fact 2'})});
+  await A.upload();
+  const before=b.reconciliationBase?.checkpointId,closed=new Promise(resolve=>{b.closeAtRetirement=resolve;});
+  void B.sync();await closed;
+  assert.equal(b.journal,null,'the page closed after the journal was retired');
+  assert.equal(b.personal.preferences.quote,'Remote fact 2','the merged data is kept');
+  assert.notEqual(b.reconciliationBase?.checkpointId,before,'the base the merge was made against is already established when the page closes');
 }
 
 

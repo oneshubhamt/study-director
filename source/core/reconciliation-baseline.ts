@@ -1,6 +1,7 @@
 import type {ModuleRegistration} from '../../types/module-registration.ts';
-import type {BaselineNote,BaselineDays,BaselineHeader,BaselineNoteRecord,BaselineDayRecord,BaselineCodecInput,BaselineStoreInput,PersonalFields} from '../../types/reconciliation-baseline.ts';
-import type {MetaEntry} from '../../types/app-meta.ts';
+import type {BaselineNote,BaselineDays,BaselineHeader,BaselineNoteRecord,BaselineDayRecord,BaselineCodecInput,BaselineStoreInput,BaselineStage,PersonalFields} from '../../types/reconciliation-baseline.ts';
+import type {MetaEntry,MetaView} from '../../types/app-meta.ts';
+import type {DbTransaction} from '../../types/persistence.ts';
 const sdReconciliationBaselineFactory=(()=>{
 'use strict';
 const registry=(globalThis as unknown as Record<symbol,unknown>)[Symbol.for('studyDirector.internalModules.v1')] as ModuleRegistration<'reconciliation-baseline','study-director.reconciliation-baseline-module'>|undefined;
@@ -142,23 +143,25 @@ const createModule=()=>{
       return freeze(out);
     }
     const SPEC_KEYS=['format','version','full','baseCheckpointId','noteCount','noteKeyFingerprint','personalFingerprint','personalFields','sessionFingerprint','noteKeys','updates','deletes','days','sessionContentFingerprint','semanticDays'];
-    async function write(checkpointId:unknown,spec:unknown,assertOrigin?:()=>void){
+    // Validates an update and returns how to apply it inside a readwrite
+    // appMeta transaction, or null when the update is refused.
+    async function prepare(checkpointId:unknown,spec:unknown,assertOrigin?:()=>void){
       assertOrigin?.();
       const id=String(checkpointId||'');
       if(!/^cp_[a-f0-9]{32}$/u.test(id)||!exactKeys(spec,SPEC_KEYS)||spec["version"]!==4||
-        spec["format"]!=='study-director.reconciliation-base-update')return false;
+        spec["format"]!=='study-director.reconciliation-base-update')return null;
       const full=spec["full"]===true,updates=codec.normalizeUpdates(spec["updates"]),deletes=codec.normalizeKeys(spec["deletes"]||[]),days=codec.normalizeDayUpdates(spec["days"],{full}),baseCheckpointId=String(spec["baseCheckpointId"]||''),
         semanticDays=codec.normalizeDayUpdates(spec["semanticDays"],{full});
-      if(!updates||!deletes||!days||!semanticDays||(!full&&!/^cp_[a-f0-9]{32}$/u.test(baseCheckpointId)))return false;
+      if(!updates||!deletes||!days||!semanticDays||(!full&&!/^cp_[a-f0-9]{32}$/u.test(baseCheckpointId)))return null;
       if(!sameDayKeys(days,semanticDays)||Object.entries(days).some(([month,values])=>
-        values===null?semanticDays[month]!==null:semanticDays[month]===null||!sameDayKeys(values,semanticDays[month])))return false;
+        values===null?semanticDays[month]!==null:semanticDays[month]===null||!sameDayKeys(values,semanticDays[month])))return null;
       let noteKeys:readonly string[]|null=null,noteCount=Number(spec["noteCount"]),fingerprint=String(spec["noteKeyFingerprint"]||'');
       if(full){
-        noteKeys=codec.normalizeKeys(spec['noteKeys']);if(!noteKeys)return false;noteCount=noteKeys.length;fingerprint=await codec.keyFingerprint(noteKeys);
-        const noteSet=new Set(noteKeys),deleteSet=new Set(deletes);for(const key of Object.keys(updates))if(!noteSet.has(key)||deleteSet.has(key))return false;for(const key of deletes)if(noteSet.has(key))return false;
+        noteKeys=codec.normalizeKeys(spec['noteKeys']);if(!noteKeys)return null;noteCount=noteKeys.length;fingerprint=await codec.keyFingerprint(noteKeys);
+        const noteSet=new Set(noteKeys),deleteSet=new Set(deletes);for(const key of Object.keys(updates))if(!noteSet.has(key)||deleteSet.has(key))return null;for(const key of deletes)if(noteSet.has(key))return null;
       }else{
-        if(spec['noteKeys']!==null||!Number.isInteger(noteCount)||noteCount<0||!/^[a-f0-9]{64}$/u.test(fingerprint))return false;
-        const deleteSet=new Set(deletes);for(const key of Object.keys(updates))if(deleteSet.has(key))return false;
+        if(spec['noteKeys']!==null||!Number.isInteger(noteCount)||noteCount<0||!/^[a-f0-9]{64}$/u.test(fingerprint))return null;
+        const deleteSet=new Set(deletes);for(const key of Object.keys(updates))if(deleteSet.has(key))return null;
       }
       // A checkpoint update that did not read Personal Data carries both
       // its whole-object hash AND its per-field hashes forward unchanged.
@@ -171,35 +174,54 @@ const createModule=()=>{
       if(spec["personalFields"]!==null&&!fields||personal===null&&spec["personalFields"]!==null||
         personal!==null&&personal!==''&&fields===null||full&&(personal===null||session===null)||
         session===null&&semanticSession!==null||session!==null&&
-          (typeof semanticSession!=='string'||semanticSession!==''&&!/^[a-f0-9]{64}$/u.test(semanticSession)||Boolean(session)!==Boolean(semanticSession))||full&&semanticSession===null)return false;
+          (typeof semanticSession!=='string'||semanticSession!==''&&!/^[a-f0-9]{64}$/u.test(semanticSession)||Boolean(session)!==Boolean(semanticSession))||full&&semanticSession===null)return null;
       const headerFor=(current:BaselineHeader|null)=>codec.normalizeHeader({format:'study-director.reconciliation-base',version:5,checkpointId:id,establishedAt,noteCount,
         noteKeyFingerprint:fingerprint,personalFingerprint:kept(personal,current&&current.personalFingerprint),
         personalFields:personal===null?current?.personalFields||null:fields,
         sessionFingerprint:kept(session,current&&current.sessionFingerprint),
         sessionContentFingerprint:session===null?current?.sessionContentFingerprint??null:semanticSession});
-      if(!headerFor(null))return false;
+      if(!headerFor(null))return null;
       assertOrigin?.();
-      return meta.transaction<boolean>('readwrite',(view,tx,finish)=>{
-        assertOrigin?.();
+      // settle reports whether the update applied: an incremental update
+      // whose base is no longer current writes nothing.
+      const apply=(view:Readonly<MetaView>,fail:(error:unknown)=>void,settle:(applied:boolean)=>void)=>{
+        try{assertOrigin?.();}catch(error){fail(error);return;}
         const currentHandle=view.get(families.header),noteHandle=full?view.getAll(families.notes):null,dayHandle=full?view.getAll(families.days):null,handles=[currentHandle,...(noteHandle?[noteHandle]:[]),...(dayHandle?[dayHandle]:[])];let ready=0;
-        const fail=(error:unknown)=>{try{tx.abort();}catch{}finish(false,error);};
-        const apply=()=>{
+        const loaded=()=>{
           if(++ready<handles.length)return;
           try{assertOrigin?.();}catch(error){fail(error);return;}
           let current:BaselineHeader|null=null,notes:readonly (MetaEntry|null)[]=[],dayRows:readonly (MetaEntry|null)[]=[];try{current=codec.normalizeHeader(currentHandle.value());if(full){notes=noteHandle!.entries();dayRows=dayHandle!.entries();}}catch(error){fail(error);return;}
-          if(!full&&(!current||current.checkpointId!==baseCheckpointId)){tx.oncomplete=()=>finish(true,false);return;}
+          if(!full&&(!current||current.checkpointId!==baseCheckpointId)){settle(false);return;}
           // A full base rewrites only rows that differ.
           const noteRows=new Map<string,BaselineNoteRecord>(notes.flatMap(entry=>{if(!entry)return [];const value=codec.normalizeNote(entry.value,{suffix:entry.suffix});return value?[[String(entry.suffix||''),value] as const]:[];})),monthRows=new Map<string,BaselineDayRecord>(dayRows.flatMap(entry=>{if(!entry)return [];const value=codec.normalizeDays(entry.value,{suffix:entry.suffix});return value?[[String(entry.suffix||''),value] as const]:[];}));
-          if(full){const suffixes=new Set(noteKeys!.map(key=>encodeURIComponent(key)));for(const suffix of noteRows.keys())if(!suffixes.has(suffix))view.remove(families.notes,suffix);for(const month of monthRows.keys())if(!Object.prototype.hasOwnProperty.call(days,month))view.remove(families.days,month);}
-          for(const key of deletes)view.remove(families.notes,encodeURIComponent(key));
-          for(const [key,state] of Object.entries(updates)){const suffix=encodeURIComponent(key),old=noteRows.get(suffix);if(old&&old.label===state.label&&old.text===state.text)continue;view.put(families.notes,noteValue(key,state),{suffix,updatedAt:establishedAt});}
-          for(const [month,value] of Object.entries(days)){if(value===null){view.remove(families.days,month);continue;}const before=monthRows.get(month),evidence=semanticDays[month];if(sameDays(before?.days,value)&&sameDays(before?.semanticDays,evidence))continue;view.put(families.days,dayValue(month,value,evidence),{suffix:month,updatedAt:establishedAt});}
-          const header=view.put(families.header,headerFor(current),{updatedAt:establishedAt});
-          if(assertOrigin)header.onsuccess=()=>{try{assertOrigin();}catch(error){fail(error);}};
-          tx.oncomplete=()=>{try{assertOrigin?.();finish(true,true);}catch(error){finish(false,error);}};
+          try{
+            if(full){const suffixes=new Set(noteKeys!.map(key=>encodeURIComponent(key)));for(const suffix of noteRows.keys())if(!suffixes.has(suffix))view.remove(families.notes,suffix);for(const month of monthRows.keys())if(!Object.prototype.hasOwnProperty.call(days,month))view.remove(families.days,month);}
+            for(const key of deletes)view.remove(families.notes,encodeURIComponent(key));
+            for(const [key,state] of Object.entries(updates)){const suffix=encodeURIComponent(key),old=noteRows.get(suffix);if(old&&old.label===state.label&&old.text===state.text)continue;view.put(families.notes,noteValue(key,state),{suffix,updatedAt:establishedAt});}
+            for(const [month,value] of Object.entries(days)){if(value===null){view.remove(families.days,month);continue;}const before=monthRows.get(month),evidence=semanticDays[month];if(sameDays(before?.days,value)&&sameDays(before?.semanticDays,evidence))continue;view.put(families.days,dayValue(month,value,evidence),{suffix:month,updatedAt:establishedAt});}
+            const header=view.put(families.header,headerFor(current),{updatedAt:establishedAt});
+            if(assertOrigin)header.onsuccess=()=>{try{assertOrigin();}catch(error){fail(error);}};
+          }catch(error){fail(error);return;}
+          settle(true);
         };
-        for(const handle of handles){handle.request.onerror=()=>fail(handle.request.error||new Error('Reconciliation baseline read failed.'));handle.request.onsuccess=apply;}
+        for(const handle of handles){handle.request.onerror=()=>fail(handle.request.error||new Error('Reconciliation baseline read failed.'));handle.request.onsuccess=loaded;}
+      };
+      return freeze({checkpointId:id,apply});
+    }
+    async function write(checkpointId:unknown,spec:unknown,assertOrigin?:()=>void){
+      const prepared=await prepare(checkpointId,spec,assertOrigin);if(!prepared)return false;
+      return meta.transaction<boolean>('readwrite',(view,tx,finish)=>{
+        let applied=false;
+        prepared.apply(view,error=>{try{tx.abort();}catch{}finish(false,error);},value=>{applied=value;});
+        tx.oncomplete=()=>{if(!applied){finish(true,false);return;}try{assertOrigin?.();finish(true,true);}catch(error){finish(false,error);}};
       },{strict:true,abortMessage:'reconciliation baseline update aborted'});
+    }
+    // The same update for a transaction another appMeta owner opens, so it
+    // commits or aborts with that owner's writes. The joined update cannot
+    // report whether it applied; read the header back after the commit.
+    async function stage(checkpointId:unknown,spec:unknown):Promise<BaselineStage|null>{
+      const prepared=await prepare(checkpointId,spec);
+      return prepared&&freeze({checkpointId:prepared.checkpointId,join:(tx:DbTransaction,fail:(error:unknown)=>void)=>{prepared.apply(meta.view(tx),fail,()=>{});}});
     }
     // Forgets what was last shared (the Drive library changed): the next sync
     // is a first sync, a two-way merge. The next full base rewrites the rows.
@@ -207,7 +229,7 @@ const createModule=()=>{
       try{assertOrigin();const request=view.remove(families.header);request.onerror=()=>finish(false,request.error||new Error('Reconciliation baseline removal failed.'));tx.oncomplete=()=>finish(true,true);}
       catch(error){try{tx.abort();}catch{}finish(false,error);}
     },{strict:true,abortMessage:'reconciliation baseline removal aborted'});}
-    return freeze({format:'study-director.reconciliation-baseline-store',contractVersion:1,readHeader,readNotes,readDays,readDayAncestry,write,clear});
+    return freeze({format:'study-director.reconciliation-baseline-store',contractVersion:1,readHeader,readNotes,readDays,readDayAncestry,write,stage,clear});
   }
   return freeze({format:'study-director.reconciliation-baseline-module',contractVersion:1,createCodec,createStore});
 };
