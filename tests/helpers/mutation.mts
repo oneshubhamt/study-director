@@ -39,7 +39,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({
     id:'encrypted-backup-password-verifier-is-enforced',file:'portable/stream-encryption.ts',
     find:"if(!await crypto.subtle.verify('HMAC',hmac,bytes.slice(32),VERIFIER_PROOF))throw invalid('The password is incorrect.','BACKUP_AUTH_FAILED');",replace:"if(false)throw invalid('The password is incorrect.','BACKUP_AUTH_FAILED');",
-    tests:Object.freeze(['tests/integration/backup/encryption.mjs'])
+    tests:Object.freeze(['tests/helpers/verification/integration-encryption.mts'])
   }),
   Object.freeze({
     id:'backup-chunk-integrity-is-enforced',file:'source/core/backup-codec.ts',
