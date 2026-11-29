@@ -81,6 +81,11 @@ jobs:
           tests/architecture/test-suite/suite-governance.mjs
           tests/architecture/test-suite/suite-structure.mjs
           tests/architecture/test-suite/suite-policy.mjs
+      - name: Committed generated runtime matches its authored inputs
+        run: |
+          npm run build:runtime
+          git diff --exit-code -- generated/runtime types/wordgard
+          test -z "$(git status --porcelain -- generated/runtime types/wordgard)"
       - name: Source build
         run: node build/build.mjs
       - name: Verify generated build
