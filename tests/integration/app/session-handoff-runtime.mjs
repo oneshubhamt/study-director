@@ -58,7 +58,7 @@ function makeHarness(options={}){
       releaseClaim:async(_id,_claim,assertOrigin)=>{assertOrigin();calls.releases++;return releaseWorks;},
       readClaim:async()=>{calls.claimReads++;const observed=claim;if(options.readClaimGate)await options.readClaimGate;return observed;},
       scheduleSync:(_id,reason)=>{calls.syncs.push(reason);return true;},
-      suspendBackground:()=>({settled:Promise.resolve(),release:()=>true}),
+      suspendBackground:()=>({settled:Promise.resolve().then(()=>options.whileSettling?.()),release:()=>true}),
       wakeBackground:()=>true
     }),
     session:Object.freeze({
@@ -189,6 +189,29 @@ for(const stage of ['draft','before-claim','after-claim']){
   let release;const gate=new Promise(resolve=>{release=resolve;});
   const t=makeHarness({readClaimGate:gate}),poll=t.controller.checkClaim();t.changeOwner();release();
   assert.equal(await poll,false);assert.equal(t.calls.stops,0);assert.equal(t.calls.writes.length,0);
+}
+// A start-up sync can take Drive's newer copy of this same session in while
+// Continue Here waits for background work to settle. The handoff decides from
+// the local copy as it then stands, which already equals Drive's head, and
+// claims at once instead of demanding another sync it never retries
+// (session-handoff-journeys journey 6 timed out this way).
+{
+  const requested={...structuredClone(sessionBase),runningOn:REMOTE,snapshot:{...structuredClone(sessionBase.snapshot),fingerprintValue:'old'}};
+  const advanced={...structuredClone(requested),revision:12,snapshot:{...structuredClone(requested.snapshot),fingerprintValue:'new'}};
+  let t;t=makeHarness({current:requested,source:advanced,whileSettling:()=>t.setCurrent(advanced)});
+  const moved=await t.controller.transferHere(requested).catch(error=>error);
+  assert.equal(moved?.session?.runningOn,LOCAL,'the handoff completes in one press');
+  assert.equal(t.claims(),1);assert.deepEqual(t.calls.syncs,['session-continue'],'and no catch-up sync is demanded');
+  assert.equal(t.current().snapshot.fingerprintValue,'new','the session moved here is Drive\'s newer copy');
+}
+// If the copy that settles here now runs on a third device, the consent given
+// for the original owner no longer applies: nothing is claimed.
+{
+  const requested={...structuredClone(sessionBase),runningOn:REMOTE};
+  const elsewhere={...structuredClone(requested),runningOn:'inst_third',revision:12};
+  let t;t=makeHarness({current:requested,source:elsewhere,whileSettling:()=>t.setCurrent(elsewhere)});
+  await assert.rejects(t.controller.transferHere(requested),error=>error?.code==='REPOSITORY_SESSION_CLAIM_STALE');
+  assert.equal(t.claims(),0,'no claim is written for a session that moved elsewhere meanwhile');
 }
 // A genuinely advanced, unproven source starts ordinary sync and writes no ownership claim.
 {

@@ -176,8 +176,9 @@ function createController(input:Readonly<SessionHandoffInput>):Readonly<SessionH
     if(!authority.canMutate())throw new Error('Study Director does not currently have write control.');
     const assertOwner=authority.captureOrigin('continuing the shared session'),assertOrigin=()=>{options.assertOrigin?.();assertOwner();};assertOrigin();
     if(!provider.connected(configuration.providerId))throw handoffError('SESSION_CONTINUE_NOT_CONNECTED','Google Drive must be connected to transfer a session that belongs to another device.');
-    const requested=session.sanitize(value);
-    if(!requested)throw new Error('the transferred session state is invalid');
+    const pressed=session.sanitize(value);
+    if(!pressed)throw new Error('the transferred session state is invalid');
+    let requested:ActiveSession=pressed;
     if(transferActive)throw handoffError('SESSION_CONTINUE_BUSY','Another session handoff is already in progress.');
     // Invalidate the old poll without waiting for its network read. If it
     // has already entered a local freeze write, let that receipt settle
@@ -195,6 +196,18 @@ function createController(input:Readonly<SessionHandoffInput>):Readonly<SessionH
       if(options.preread)await options.preread;assertOrigin();
       step('Moving the session here…');
       backgroundHold=provider.suspendBackground('session-continue');await backgroundHold.settled;assertOrigin();
+      // Background work that has just settled (a start-up sync, say) may have
+      // taken Drive's newer copy of this same session in. Decide from the local
+      // copy as it now stands: the copy shown when Continue Here was pressed
+      // would look behind Drive's head and demand a sync that nothing retries.
+      // A session that ended or now runs on another device was not what the
+      // person agreed to move.
+      const loaded=await session.host.load({strict:true});assertOrigin();
+      if(!loaded||loaded.ok!==true||loaded.error||loaded.storage?.idb!==true)throw loaded?.error||new Error('The local Active Session could not be read before Continue Here.');
+      const settledHere=loaded.value?session.sanitize(loaded.value):null;
+      if(!settledHere||settledHere.date!==pressed.date)throw handoffError('REPOSITORY_SESSION_CLAIM_STALE','Today’s shared session ended or changed while Continue Here was starting.');
+      if(settledHere.runningOn!==pressed.runningOn)throw handoffError('REPOSITORY_SESSION_CLAIM_STALE','Today’s session changed ownership while Continue Here was starting.');
+      requested=settledHere;localBefore=settledHere;
       let planned:ActiveSession|null=null;
       const decide=async(source:SessionHandoffSource)=>{
         assertOrigin();const expectedCheckpointId=String(source?.checkpointId||'');

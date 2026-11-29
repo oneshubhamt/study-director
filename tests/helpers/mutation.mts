@@ -24,6 +24,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'reflection-skips-ended-session',file:'source/core/review.ts',find:'    if(!reviewHasStudyDay())return null;\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'reflection-waits-for-session-hold',file:'source/core/review.ts',find:'    await sessionWritesHeld();\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'update-lease-leaves-with-page',file:'source/core/mutation-coordinator.ts',find:'      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;',replace:'      state.leaving=true;return true;',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
+  Object.freeze({id:'handoff-decides-from-settled-copy',file:'source/core/session-handoff.ts',find:'      requested=settledHere;localBefore=settledHere;\n',replace:'',tests:Object.freeze(['tests/integration/app/session-handoff-runtime.mjs'])}),
   Object.freeze({id:'update-lease-leaves-during-release',file:'source/core/mutation-coordinator.ts',find:"      if(!state||state.kind!==String(kind||''))return false;",replace:"      if(!state||state.phase==='retired'||state.kind!==String(kind||''))return false;",tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
   Object.freeze({id:'lease-renewal-respects-leaving',file:'source/core/mutation-coordinator.ts',find:'        if(state.leaving)return;\n',replace:'',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
   Object.freeze({id:'save-lane-cancel-forgets-dropped-failure',file:'source/core/save-lane.ts',find:'if(taken<dropped){wake();throw error;}',replace:'if(false){wake();throw error;}',tests:Object.freeze(['tests/helpers/verification/save-lane.mts'])}),
@@ -226,6 +227,9 @@ const witnesses:Readonly<Record<string,readonly string[]>>={
   ],
   "update-lease-leaves-with-page": [
     "assert.equal(f.lease(),null,'leaving the page drops its lease at once');"
+  ],
+  "handoff-decides-from-settled-copy": [
+    "assert.equal(moved?.session?.runningOn,LOCAL,'the handoff completes in one press');"
   ],
   "update-lease-leaves-during-release": [
     "assert.equal(f.coordinator.leavePage('pwa-update'),true,'the page leaving during the release drops the lease');"
