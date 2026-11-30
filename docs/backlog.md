@@ -38,4 +38,4 @@ The [execution record](../TS-CONVERSION-EXECUTION.md) owns the active assignment
 
 For post-SDVC1 prioritization retain the recorded order, unchanged from F33 to F36, and revisit it with fresh evidence. The phone loss leads, followed by Drive speed and remaining device bugs. The approved suite work has already been assigned to Phase 6. New backup machinery requires a separate decision. [Original priorities](https://github.com/oneshubhamt/study-director/blob/d69f2053/docs/backlog.md#L115-L121)
 
-At P8.0 compare the pinned F36 backlog with this map and attach the relevant entries to the two-sided ledger. If main advances, record its backlog delta separately for owner review. As work closes, link the verified result or durable contract and retain unresolved portions under the original report.
+At P8.0 compare the pinned F36 backlog with this map and attach the relevant entries to the two-sided ledger. The owner confirmed that `main` stays at F36 until SDVC1 ([D-17](typescript/DECISIONS.md)). As work closes, link the verified result or durable contract and retain unresolved portions under the original report.

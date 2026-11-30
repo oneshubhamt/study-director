@@ -12,7 +12,7 @@ The owner confirmed the deployed Drive Disconnect behavior on 2026-11-25 (F33, u
 
 ## P8.0 · Freeze the inputs and turn history into a worklist
 
-1. Reconcile the [backlog map](../backlog.md) with the pinned F36 source. Assign each shipped fix and outstanding device check to a ledger row, and carry deferred proposals forward under their original status. Record the Phase 7 certification, its exact source SHA, retained artifact and any limitations. Pin F36 at `3dc7787c39a99a592e3fbd05e34a0e3a3308f046` (release `SDVB75F36`). The identity covers two shipped source states: the F36 bump `eaa80e3` and the later lease-renewal fix `a4e01c5`, merged without a new release number. Check the release identifiers in both source and built manifests, and identify which state a deployed package was built from. The former F33 pin `d69f2053` remains the reference for the intake's first 120 F-side commits. If a later release appears on `main`, list it separately for the owner. A moving ref must never silently change the F36 target.
+1. Reconcile the [backlog map](../backlog.md) with the pinned F36 source. Assign each shipped fix and outstanding device check to a ledger row, and carry deferred proposals forward under their original status. Record the Phase 7 certification, its exact source SHA, retained artifact and any limitations. Pin F36 at `3dc7787c39a99a592e3fbd05e34a0e3a3308f046` (release `SDVB75F36`). The identity covers two shipped source states: the F36 bump `eaa80e3` and the later lease-renewal fix `a4e01c5`, merged without a new release number. Check the release identifiers in both source and built manifests, and identify which state a deployed package was built from. The former F33 pin `d69f2053` remains the reference for the intake's first 120 F-side commits. The owner confirmed that `main` stays at F36 until SDVC1 ([D-17](DECISIONS.md)). Use the pinned SHA, never a moving ref.
 2. In disposable checkouts build F36 and the Phase 7 baseline with each checkout's lockfile, toolchain and normal entry points. Retain runnable reference builds, manifests and checksums. If an actual deployed F36 package is available, compare its asset inventory, identity and headers with the reconstructed reference and record which one drove upgrade tests. Isolate browser profiles and provider repositories from production accounts and data.
 3. Generate two complete Git inventories. Set `T` to the full certified Phase 7 SHA. These commands run from the repository root.
 
@@ -40,7 +40,19 @@ The owner confirmed the deployed Drive Disconnect behavior on 2026-11-25 (F33, u
    Map every inventoried commit and changed path to at least one row or a reasoned structural, historical or superseding entry. One commit can feed several rows. Group mechanical conversions by producer and checked output. Preserve TS-only semantic fixes in separate rows even for features with zero F36 path changes. Reconcile the sets in both directions by machine and inspect the reasons by hand. Keep unmatched IDs, paths, requirements and untested behaviors visible. A count of matches, a green old suite or a familiar filename cannot close a row.
 5. Run representative reference journeys and establish which outcomes the Phase 7 baseline already satisfies. Record the input, clock, files, profile, provider state and expected observables before editing. For flaky or conflicting evidence preserve the first failure, isolate the cause and rerun. Distinguish a broken source extractor from a product failure. Where either line has a known defect and the other a demonstrated correction, record both behaviors and retain the correction. Escalate a genuinely unresolved product choice with both reproductions.
 
-**Exit** when the two inventories reconcile to the ledger, reference builds run, and each open row has an owner, a pass and an observable acceptance condition. P8.0 delivers the baseline and worklist. Product edits begin in P8.1.
+6. Build the F36 reference comparison described below and record each area's first match rate.
+
+**Exit** when the two inventories reconcile to the ledger, reference builds run, the reference comparison runs, and each open row has an owner, a pass and an observable acceptance condition. P8.0 delivers the baseline and worklist. Product edits begin in P8.1.
+
+### F36 as the reference
+
+Passing the typed suite does not show parity: tests cover chosen cases, and converted tests can share the candidate's assumptions. Run F36's own code on the same inputs as the candidate and compare the results exactly ([D-17](DECISIONS.md)).
+
+- **Modules.** Load F36's modules at the pin and the candidate's typed owners in the same test harness. Cover canonical codecs and fingerprints, the backup container (each side reads what the other writes), note, Saved Day, plan, setting and session merge rules, retention and checkpoint selection, Insights aggregates and timer arithmetic. Fix clock, randomness and generated IDs. Port adapters translate inputs and outputs only; an adapter that changes behavior invalidates the comparison. Where F36 code cannot run in isolation, compare through the built apps.
+- **Built apps.** Drive both reference builds through the same scripted actions and compare stored records, notes, attachment digests, journals and the visible result. The mixed-device matrix below adds exchanges between running F36 and SDVC1.
+- **Inputs.** Seeded generated cases with replayable seeds, hand-built edge cases, genuine F36 output and the owner's real data.
+- **Differences.** Record where results first differ (stage, field or byte offset, sizes) and a fingerprint of the cause, so one defect is reported once however many inputs it affects. Each difference becomes a defect or a ledger row with the reason for the intended behavior. Report the match rate per area at P8.0 and after each pass.
+
 
 ## Implementation passes
 
@@ -59,7 +71,7 @@ For **each implementation pass**, record the objective, starting SHA and affecte
 
 ## Real F36 upgrade and mixed-device matrix
 
-Use values emitted by the F36 app through normal saves, export and backup. A device that has not updated may still run F33–F35. Their stored formats match F36, but their behavior does not (for example, F34–F36 changed save-lane cancellation and the update lease), so record the release of every device in a coexistence test. Record release/build IDs, fixture origin, sanitized fixture characteristics and digests. Never use personal production data or modify an owner's live repository for these tests. A synthetic malformed sample can supplement genuine F36 output.
+Use values emitted by the F36 app through normal saves, export and backup. A device that has not updated may still run F33–F35. Their stored formats match F36, but their behavior does not (for example, F34–F36 changed save-lane cancellation and the update lease), so record the release of every device in a coexistence test. Record release/build IDs, fixture origin, sanitized fixture characteristics and digests. The owner allows their real data ([D-17](DECISIONS.md)): work on a copy, never modify the live Drive library or a device's stored data, keep it out of Git and other services, and delete it after use. A synthetic malformed sample can supplement genuine F36 output.
 
 | Starting condition | Required observation |
 | --- | --- |
@@ -80,7 +92,7 @@ One canonical F36-compatible format, identical to F36's, is the intended result.
 4. On staged SDVC1 repeat critical data, auth, session, Notes and PWA journeys. Record actual browser/device/OS, provider and artifact. Include desktop Chromium, supported mobile/tablet behavior, physical installed iOS/Safari, offline/restore and real Drive sign-in/expiry/disconnect with designated test profiles and permission to use them. Distinguish simulated providers from live ones and mobile emulation from physical evidence. A missing device or credential keeps the corresponding certification open. Record known F36 failures separately from candidate regressions and establish their exact effect before claiming parity.
 5. Rebuild twice from the clean final SHA, lockfile, pinned toolchain and same release inputs. Compare payload file hashes, manifest, package contents and served bytes. Record the exact archive or deployable directory, digest/inventory, source SHA, release/build/asset IDs, run links, reference fixture digests, manual results, open exceptions and rollback results. Any post-test code, configuration or output change invalidates the affected evidence. Preserve evidence with the repository's normal release handoff. Production distribution requires a separate owner decision.
 
-**Closure** requires a deliverable SDVC1 package, completed F36 upgrade and coexistence evidence, both ledgers reconciled, every mandatory result green on the candidate and explicit disposition of material deviations. A failing, skipped or unavailable mandatory check leaves certification open. Report package preparation, certification and deployment as separate states.
+**Closure** requires a deliverable SDVC1 package, completed F36 upgrade and coexistence evidence, the F36 reference comparison at full match or each remaining difference on an approved ledger row, both ledgers reconciled, every mandatory result green on the candidate and explicit disposition of material deviations. A failing, skipped or unavailable mandatory check leaves certification open. Report package preparation, certification and deployment as separate states.
 
 ## Executor command after Phase 7
 
