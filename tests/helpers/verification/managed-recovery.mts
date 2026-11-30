@@ -116,7 +116,7 @@ for(const proof of [async()=>false,async()=>null,async()=>{throw new Error('unav
 
 {
   const h=harness({failPresent:true});
-  const result=await h.coordinator.execute(h.spec);
+  const result=await h.coordinator.execute(h.spec).catch((error:unknown)=>assert.fail(`a failed post-operation backup must not fail the verified recovery: ${String(error)}`));
   assert.equal(result.managedRecovery.present.status,'pending','Post-operation repository failure must not undo an already verified local restore.');
   assert.match(jsonString(result.managedRecovery.present.reason),/present failed/);
   assert.equal(h.diagnostics.some(row=>row.scope==='managed-recovery.publish-present'),true);assert.equal(h.readPersisted(),'restored local data','failed publication cannot roll back committed local recovery');

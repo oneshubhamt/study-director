@@ -24,6 +24,13 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'reflection-skips-ended-session',file:'source/core/review.ts',find:'    if(!reviewHasStudyDay())return null;\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'reflection-waits-for-session-hold',file:'source/core/review.ts',find:'    await sessionWritesHeld();\n',replace:'',tests:Object.freeze(['tests/integration/ui/application-outcomes.mjs'])}),
   Object.freeze({id:'update-lease-leaves-with-page',file:'source/core/mutation-coordinator.ts',find:'      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;',replace:'      state.leaving=true;return true;',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
+  // Behavior witnesses for source checks removed during conversion (D-17 audit).
+  Object.freeze({id:"managed-publish-failure-degrades",file:"source/core/managed-recovery.ts",find:"catch(error){input.diagnostics.capture('managed-recovery.publish-present',error,'warn');present=",replace:"catch(error){throw error;present=",tests:Object.freeze(["tests/helpers/verification/managed-recovery.mts"])}),
+  Object.freeze({id:"bring-in-owes-source-publication",file:"source/core/backup-provider.ts",find:"{sourceNeeded:mode==='bring-in'||selected.shared===true,",replace:"{sourceNeeded:false,",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({id:"owed-current-source-stays-pending",file:"source/core/backup-provider.ts",find:"      if(automaticNeeded(selected)){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",replace:"      if(false){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({id:"disconnected-peer-still-owed",file:"source/core/backup-provider.ts",find:"      if(other.id===selected.id||!automaticRecoveryDestination(other))continue;",replace:"      if(other.id===selected.id||!automaticRecoveryDestination(other)||!providerConnected(other))continue;",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({id:"recovery-hold-suspends-every-location",file:"source/core/backup-provider.ts",find:"    const held=[...providers.values()].filter((selected:Provider)=>selected.repository).map(",replace:"    const held=[...providers.values()].filter((selected:Provider)=>selected.repository).slice(0,1).map(",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
+  Object.freeze({id:"recovery-release-resumes-every-location",file:"source/core/backup-provider.ts",find:"      for(const row of held)row.coordinator.resume(row.suspension);return true;",replace:"      return true;",tests:Object.freeze(["tests/integration/backup/pending-provider-recovery.mjs"])}),
   Object.freeze({id:'shared-base-commits-with-verified-journal',file:'source/core/backup.ts',
     find:'    if(sharedBase&&checkpointId)try{await AppData.restoreJournal.verify(restoreId,freeze({checkpointId,spec:sharedBase}));}catch(error){baseFailure=error;await AppData.restoreJournal.verify(restoreId,null);}\n    else await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n',
     replace:'    await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n    if(sharedBase&&checkpointId)await AppData.reconciliationBase.write(checkpointId,sharedBase).catch((error:unknown)=>{baseFailure=error;});\n',
@@ -234,6 +241,12 @@ const witnesses:Readonly<Record<string,readonly string[]>>={
   "update-lease-leaves-with-page": [
     "assert.equal(f.lease(),null,'leaving the page drops its lease at once');"
   ],
+  "managed-publish-failure-degrades": ["a failed post-operation backup must not fail the verified recovery"],
+  "bring-in-owes-source-publication": ["'a non-shared bring-in records the source publication it owes');"],
+  "owed-current-source-stays-pending": ["'the restored location owes a backup of the result and has one scheduled');"],
+  "disconnected-peer-still-owed": ["'the other location is recorded and scheduled too');"],
+  "recovery-hold-suspends-every-location": ["'a recovery hold prevents both destinations from publishing');"],
+  "recovery-release-resumes-every-location": ["'release permits each owed destination to publish once');"],
   "shared-base-commits-with-verified-journal": [
     "assert.notEqual(b.reconciliationBase?.checkpointId,before,'the base the merge was made against is already established when the page closes');"
   ],
