@@ -130,6 +130,7 @@
     "tests/helpers/verification/pending-provider-recovery.mts",
     "tests/helpers/verification/managed-provider-backup-pending.mts",
     "tests/helpers/assertion-strength.mts",
+    "tests/helpers/programme-metrics.mts",
     "tests/helpers/verification/canonical-mutation-epoch.mts",
     "tests/helpers/verification/appmeta-contract.mts",
     "tests/helpers/verification/canonical-schema-separation.mts",

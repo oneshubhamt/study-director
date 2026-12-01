@@ -20,7 +20,7 @@ Use the least expensive check that can actually expose the failure. A hand-calcu
 
 1. **Complete strict TypeScript conversion**, including callers and host wiring. Code must be clear, lean, efficient and reliable. Prefer simple explicit designs; no renamed-only implementations, permissive facades, casual `any`, blanket casts/suppressions or weakened gates.
 2. **Fix evident bugs and make justified local improvements** encountered in converted surfaces. Explain intentional behavior changes and preserve other behavior. Do not turn conversion into an unrelated redesign or bug hunt. Defects preventing the objective working correctly belong in the pass.
-3. **Strengthen relevant tests** where useful, especially for fixes. Necessary verification is part of completion; optional test expansion must not displace conversion.
+3. **Strengthen relevant tests** where useful, especially for fixes. Necessary verification is part of completion; optional test expansion must not displace conversion. **In Phase 6 the test-suite objectives are the work itself:** converting a test and meeting its [Phase 6 objectives](docs/typescript/PHASE-6.md) (behavior instead of source text, failure-domain grouping, measured cost) are one outcome. Never type a check that is due for replacement.
 
 Use native DOM/event types and actual provider assignability checks. Preserve initialization order when extracting closures: providers declared later must remain deferred. A typed port calling unchecked feature behavior does not complete conversion; only thin composition belongs to P5.13. Test critical transitions with failed writes and committed writes whose verification fails, preserving newer successors. Recheck transition/editor identity after asynchronous work before publishing completion or UI feedback, including save-lane callbacks. Rollback and cleanup must match the operation's own identity/revision; never adopt a newer revision to authorize undoing it.
 
@@ -41,6 +41,8 @@ Keep the original agreed scope visible. If a required outcome or check remains o
 ## Lean working memory
 
 Use two pads: one compact active entry in the execution record and one temporary checklist/log index outside the repo. Persist the baseline, objectives, material findings/decisions, actual checks and next action at meaningful changes and before interruption. Commit and push coherent checkpoints on the authorized branch rather than relying on an ephemeral workspace; distinguish checkpoints from verified closure. Aim for under about 40 lines, without omitting necessary evidence.
+
+The execution record opens with the programme scoreboard. `node tests/helpers/programme-metrics.mts` computes its indicators, and a SessionStart hook prints them with the scoreboard at every start, resume, clear and compaction. Before acting after any of these, reread the scoreboard and assigned objectives and name the objective the next action advances; a conversation summary does not replace them. Report progress to the owner as scoreboard changes tied to a SHA, not as counts of converted files. Refresh the recorded snapshot whenever a batch closes.
 
 One owner per fact: this file owns procedure; execution record owns current state; phase register owns scope; [decisions](docs/typescript/DECISIONS.md) owns policy rationale; product docs own contracts. Link instead of repeating. Replace stale notes and use pinned Git history for detail. No routine extra plans/reports/transcripts or loading entire archives, snapshots, backlog and unrelated source. Update product docs when contracts change.
 
