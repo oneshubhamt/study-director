@@ -1,0 +1,40 @@
+name: P6 check ledger replay
+
+# Each source-text check removed in Phase 6 keeps a mutation proof in
+# docs/typescript/P6-CHECK-LEDGER.json. A push replays the proofs it could have
+# invalidated; a manual run replays the whole ledger.
+on:
+  push:
+    branches: [ts-exp]
+    paths:
+      - 'source/**'
+      - 'portable/**'
+      - 'rich-text/**'
+      - 'tests/**'
+      - 'docs/typescript/P6-CHECK-LEDGER.json'
+      - '.github/workflows/p6-check-ledger.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/ts-exp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '26.12.1'
+          package-manager-cache: false
+      - name: Replay ledger proofs through their intended assertions
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: node tests/helpers/mutation.mjs --ledger ${BEFORE:+--since=$BEFORE}
+      - name: Verify checkout unchanged
+        if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain)"

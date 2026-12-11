@@ -6,6 +6,16 @@ on:
     paths:
       - '.github/workflows/p61-tooling-evidence.yml'
       - 'tests/helpers/verification/terser-compression-contracts.mts'
+      # The runners this workflow calibrates: a change to any of them reruns calibration.
+      - 'tests/helpers/mutation*'
+      - 'tests/helpers/subprocess.*'
+      - 'tests/helpers/coverage*'
+      - 'tests/helpers/branch-coverage.*'
+      - 'tests/helpers/run-category.*'
+      - 'tests/helpers/test-discovery.*'
+      - 'tests/helpers/generated-cases.*'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:

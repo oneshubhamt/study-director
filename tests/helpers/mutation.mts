@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {captureOutcome} from './subprocess.mts';
-import {readCheckLedger} from './check-ledger.mts';
+import {LEDGER_PATH,readCheckLedger} from './check-ledger.mts';
+import type {LedgerProof} from './check-ledger.mts';
+import {spawnSync} from 'node:child_process';
 import {classify,parseEvidence} from './mutation-evidence.mts';
 import type {ChildOutcome,MutationOutcome} from './mutation-evidence.mts';
 import {createHash} from 'node:crypto';
@@ -417,9 +419,14 @@ if(requested.includes('--probe')){
 }else if(requested[0]==='--ledger'){
   // Replays the proof behind each source-text check removed in P6.2: the
   // ledger row's mutation must fail its witness through the intended assertion.
-  const ids=requested.slice(1),checks=readCheckLedger(root).checks.flatMap(check=>check.disposition==='replaced'&&(!ids.length||ids.includes(check.id))?[check]:[]);
+  // --since=<commit> narrows the replay to proofs that commit could not vouch for.
+  const sinceArgument=requested.find(argument=>argument.startsWith('--since=')),ids=requested.slice(1).filter(argument=>argument!==sinceArgument);
+  const checks=readCheckLedger(root).checks.flatMap(check=>check.disposition==='replaced'&&(!ids.length||ids.includes(check.id))?[check]:[]);
   if(ids.length&&(new Set(ids).size!==ids.length||checks.length!==ids.length))throw new Error(`Unknown, repeated or unproved ledger check among: ${ids.join(', ')}`);
-  report(checks.flatMap(check=>check.proofs.map((proof,index)=>announce(runMutation({id:`${check.id}#${index+1}`,file:proof.file,find:proof.find,replace:proof.replace,tests:[proof.test]},proof.assertions),`node tests/helpers/mutation.mjs --ledger ${check.id}`))));
+  const affected=sinceArgument===undefined?()=>true:affectedSince(sinceArgument.slice('--since='.length));
+  const replays=checks.flatMap(check=>check.proofs.flatMap((proof,index)=>affected(proof)?[{check,proof,index}]:[]));
+  console.log(JSON.stringify({ledgerReplay:{since:sinceArgument?.slice('--since='.length)??null,proofs:replays.length,of:checks.reduce((total,check)=>total+check.proofs.length,0)}}));
+  report(replays.map(({check,proof,index})=>announce(runMutation({id:`${check.id}#${index+1}`,file:proof.file,find:proof.find,replace:proof.replace,tests:[proof.test]},proof.assertions),`node tests/helpers/mutation.mjs --ledger ${check.id}`)));
 }else{
   const selected=requested.length?mutations.filter(mutation=>requested.includes(mutation.id)):mutations;
   if(requested.length&&selected.length!==requested.length)throw new Error(`Unknown or repeated mutation id. Available: ${mutations.map(item=>item.id).join(', ')}`);
@@ -428,6 +435,27 @@ if(requested.includes('--probe')){
     if(!anchors)throw new Error(`No intended assertions for ${mutation.id}`);
     return announce(runMutation(mutation,anchors),`npm run test:mutation -- ${mutation.id}`);
   }));
+}
+// A proof needs replaying after a commit when its witness or mutated file
+// changed, when its ledger row is new or edited, or when the runner or ledger
+// reader changed (then every proof). Indirect imports are not traced: batch
+// closure and manual runs replay the whole ledger. An unknown commit replays all.
+function affectedSince(since:string):(proof:LedgerProof)=>boolean{
+  const tooling=['tests/helpers/mutation.mts','tests/helpers/mutation.mjs','tests/helpers/mutation-evidence.mts','tests/helpers/mutation-observer.mts','tests/helpers/subprocess.mts','tests/helpers/check-ledger.mts','.github/workflows/p6-check-ledger.yml'];
+  const git=(args:readonly string[])=>{const result=spawnSync('git',args,{cwd:root,encoding:'utf8'});return result.status===0?result.stdout:undefined;};
+  if(since.startsWith('-')||/^0+$/u.test(since)||git(['rev-parse','--verify','--quiet',`${since}^{commit}`])===undefined){
+    console.log(JSON.stringify({ledgerReplay:{since,unknown:'replaying every proof'}}));
+    return ()=>true;
+  }
+  const changed=new Set((git(['diff','--name-only',since,'HEAD'])??'').split('\n').filter(Boolean));
+  if(tooling.some(file=>changed.has(file)))return ()=>true;
+  const key=(proof:Readonly<Record<string,unknown>>)=>JSON.stringify([proof['test'],proof['file'],proof['find'],proof['replace'],proof['assertions']]);
+  const record=(value:unknown):value is Readonly<Record<string,unknown>>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
+  const list=(value:unknown):readonly unknown[]=>Array.isArray(value)?value:[];
+  const previous=new Set<string>(),text=git(['show',`${since}:${LEDGER_PATH}`]);
+  const old:unknown=text===undefined?null:JSON.parse(text);
+  for(const check of list(record(old)?old['checks']:null))for(const proof of list(record(check)?check['proofs']:null))if(record(proof))previous.add(key(proof));
+  return proof=>changed.has(proof.test)||changed.has(proof.file)||!previous.has(key(proof));
 }
 function announce(result:ReturnType<typeof runMutation>,replay:string){
   console.log(JSON.stringify({...result,replay}));
