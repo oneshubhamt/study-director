@@ -566,6 +566,229 @@
    "original": "/lifecycle\\.createGroup/u",
    "disposition": "retired",
    "reason": "Presence-only pin. Owner installation and wake (managed-provider-backup-pending: 'a wake reaches each installed owner') run through the group it creates."
+  },
+  {
+   "id": "bwc-turn-retry-revision-and-trigger",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a manual Drive backup that loses its turn or finds Drive ahead retries as sync-turn or shared-behind, and an edit newer than the attempt is not held behind that backoff (backoff:!behind itself has no observable effect: a behind retry is 1 s either way)",
+   "original": "/async function backupProvider\\(id=''\\)[\\s\\S]*attemptRevision=canonicalConvergenceRevision\\(\\)[\\s\\S]*backoff:!behind,attemptRevision,trigger:behind\\?'shared-behind':'sync-turn'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.publishedAt.length,2,'the newer edit is backed up before the 15-second turn backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "{backoff:!behind,attemptRevision,trigger:behind?'shared-behind':'sync-turn'}",
+     "replace": "{backoff:!behind,trigger:behind?'shared-behind':'sync-turn'}"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],trigger,`the queued retry is labelled ${trigger}`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "{backoff:!behind,attemptRevision,trigger:behind?'shared-behind':'sync-turn'}",
+     "replace": "{backoff:!behind,attemptRevision,trigger:'sync-turn'}"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],trigger,`the queued retry is labelled ${trigger}`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "{backoff:!behind,attemptRevision,trigger:behind?'shared-behind':'sync-turn'}",
+     "replace": "{backoff:!behind,attemptRevision,trigger:behind?'shared-behind':'pending-retry'}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-opportunity-judged-at-eligibility",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "whether an automatic deadline is still unspent is judged at the run's scheduled eligibility, with a 50 ms margin, not at its late start",
+   "original": "/function automaticOpportunityUnspent\\(selected\\s*,eligibleAt\\s*=Date\\.now\\(\\)\\)[\\s\\S]*deadline=automaticDueAt\\(selected\\)[\\s\\S]*deadline>at\\+50/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(syncs(),3,'the late retry fails and the edit still gets its own prompt run');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "Number.isFinite(at)&&deadline>at+50",
+     "replace": "Number.isFinite(at)&&deadline>Date.now()+50"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal([...new Set(reads)].length,afterUrgent,'once the newer revision\\'s own catch-up attempt fails, its normal retry backoff may govern');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "Number.isFinite(at)&&deadline>at+50",
+     "replace": "Number.isFinite(at)&&deadline>at-50"
+    }
+   ]
+  },
+  {
+   "id": "bwc-catch-up-carries-unspent-opportunity",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a convergence run passes whether it became eligible before the automatic deadline into its asynchronous catch-up, so the catch-up's failure leaves that deadline its own run",
+   "original": "/const attemptRevision=canonicalConvergenceRevision\\(\\),eligibleMs=Date\\.parse\\(String\\(eligibleAt\\|\\|''\\)\\),preserveAutomatic=automaticOpportunityUnspent\\(selected,Number\\.isFinite\\(eligibleMs\\)\\?eligibleMs:Date\\.now\\(\\)\\)[\\s\\S]*catchUpSharedProvider\\(selected,ahead,attemptRevision,\\{preserveAutomatic\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(syncs(),3,'after the slow retry fails, the edit gets its own run within seconds, not after the two-minute catch-up backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "catchUpSharedProvider(selected,ahead,attemptRevision,{preserveAutomatic});",
+     "replace": "catchUpSharedProvider(selected,ahead,attemptRevision);"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(syncs(),3,'the late retry fails and the edit still gets its own prompt run');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "preserveAutomatic=automaticOpportunityUnspent(selected,Number.isFinite(eligibleMs)?eligibleMs:Date.now())",
+     "replace": "preserveAutomatic=automaticOpportunityUnspent(selected,Date.now())"
+    }
+   ]
+  },
+  {
+   "id": "bwc-failure-backoff-preserves-newer-and-unspent",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a failure backoff re-arms newer canonical work and an automatic opportunity the attempt did not use (keeping urgency); only spent same-revision work is replaced by the backoff",
+   "original": "/function schedulePendingProviderBackup\\(selected\\s*,delay\\s*=1000,\\{backoff=false,attemptRevision='',preserveAutomatic=false,trigger='pending-retry'\\}\\s*=\\{\\}\\)[\\s\\S]*const newer=backoff&&attemptRevision&&canonicalConvergenceRevision\\(\\)!==attemptRevision[\\s\\S]*preserve=automaticNeeded\\(selected\\)&&\\(preserveAutomatic===true\\|\\|backoff&&automaticOpportunityUnspent\\(selected\\)\\)[\\s\\S]*if\\(newer\\|\\|preserve\\)scheduleAutomaticBackup\\(selected,\\{urgent:Number\\.isFinite\\(automaticState\\(selected\\)\\.urgentSince\\)\\}\\)[\\s\\S]*backoff&&!newer&&!preserve\\?'replace':'earliest'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'important-change','a newer revision keeps its urgent trigger');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const newer=backoff&&attemptRevision&&canonicalConvergenceRevision()!==attemptRevision",
+     "replace": "const newer=false"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.ok(required(t.publishedAt[2])-start<=20*MINUTE+5000,'not 20 minutes after the refused flush');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "(preserveAutomatic===true||backoff&&automaticOpportunityUnspent(selected))",
+     "replace": "(preserveAutomatic===true)"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(syncs(),3,'after the slow retry fails, the edit gets its own run within seconds, not after the two-minute catch-up backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "(preserveAutomatic===true||backoff&&automaticOpportunityUnspent(selected))",
+     "replace": "(backoff&&automaticOpportunityUnspent(selected))"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(syncs(),3,'after the slow retry fails, the edit gets its own run within seconds, not after the two-minute catch-up backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(newer||preserve)scheduleAutomaticBackup(",
+     "replace": "if(false)scheduleAutomaticBackup("
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(Reflect.get(Object(t.diagnosticStarts.filter(row=>row.name==='provider-convergence').at(-1)?.details),'trigger'),'important-change','and runs as the urgent change it is');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "scheduleAutomaticBackup(selected,{urgent:Number.isFinite(automaticState(selected).urgentSince)});\n    return job.schedule",
+     "replace": "scheduleAutomaticBackup(selected,{urgent:false});\n    return job.schedule"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.ok(distinctReads.some(at=>at>changedAt&&at<=changedAt+t.policy.automaticUrgentMs+1000),'the newer revision must get another catch-up opportunity inside its urgent window rather than inherit the older attempt\\'s backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "backoff&&!newer&&!preserve?'replace':'earliest'",
+     "replace": "backoff?'replace':'earliest'"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'retry-failure','a failed publication retries as a failure, not as managed recovery');",
+      "assert.equal(attempts,1,'same-revision urgency cannot bypass backoff');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "backoff&&!newer&&!preserve?'replace':'earliest'",
+     "replace": "'earliest'"
+    }
+   ]
+  },
+  {
+   "id": "bwc-failure-retries-keep-their-reason",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a failed publication retries as retry-failure and an unreadable retry state as state-read-failed, never as managed recovery",
+   "original": "/schedulePendingProviderBackup\\([^\\n]*\\),'managed-recovery'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'retry-failure','a failed publication retries as a failure, not as managed recovery');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "trigger:scope.signal.aborted?'background-preempted':'retry-failure'",
+     "replace": "trigger:scope.signal.aborted?'background-preempted':'managed-recovery'"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'state-read-failed','the run retries as an unreadable state, not as managed recovery');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "trigger:preempted?'background-preempted':'state-read-failed'",
+     "replace": "trigger:preempted?'background-preempted':'managed-recovery'"
+    }
+   ]
+  },
+  {
+   "id": "bwc-busy-defers-automatic",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "an automatic backup never starts while another location's foreground operation owns the provider engine, and its deferral keeps provider-busy provenance. The sync.catching half overlaps busy in every reachable order (a catch-up's sync takes busy in the task that starts it and drops it after it settles; a flush during the listing reruns only after the catch-up settles), so dropping it alone changes no test",
+   "original": "/if\\(busy\\|\\|sync\\?\\.catching\\)\\{schedulePendingProviderBackup\\(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,\\{trigger:'provider-busy'\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.deepEqual(t.publishedBy.map(row=>row.by),['device-folder'],'Drive publishes nothing while the manual backup owns the engine');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(busy||sync?.catching){schedulePendingProviderBackup(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,{trigger:'provider-busy'})",
+     "replace": "if(sync?.catching){schedulePendingProviderBackup(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,{trigger:'provider-busy'})"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.ok(triggered(t,'provider-busy'),'and its deferral keeps provider-busy provenance');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(busy||sync?.catching){schedulePendingProviderBackup(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,{trigger:'provider-busy'})",
+     "replace": "if(busy||sync?.catching){schedulePendingProviderBackup(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,{trigger:'background-busy'})"
+    }
+   ]
   }
  ]
 }

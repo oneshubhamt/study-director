@@ -19,7 +19,7 @@ const freeze=Object.freeze,noop=()=>{},MINUTE=60*1000;
 type RepositoryKind='object'|'checkpoint'|'commit'|'session-claim';
 type DriveItem=Readonly<{kind:RepositoryKind;id:string;name:string;size:number;createdAt:string;modifiedAt:string;remoteId:string}>;
 type Listing=(options:{kind:RepositoryKind})=>Promise<{items:readonly DriveItem[];overflow:boolean;ignored:number}>;
-type Options={covered?:string;signedIn?:boolean;expiresInMs?:number;both?:boolean;shared?:boolean;driveList?:Listing|null;driveDownload?:(()=>Promise<never>)|null;sharedBase?:()=>Promise<unknown>;share?:()=>boolean|string;manual?:boolean;localEmpty?:boolean};
+type Options={covered?:string;signedIn?:boolean;expiresInMs?:number;both?:boolean;shared?:boolean;driveList?:Listing|null;driveDownload?:(()=>Promise<never>)|null;sharedBase?:()=>Promise<unknown>;share?:()=>boolean|string;manual?:boolean;localEmpty?:boolean;pendingReadFails?:()=>boolean};
 const unexpected=():never=>{throw new Error('Unexpected executor in the automatic backup test');};
 // A Drive history row of the kind the transport lists.
 const driveItem=(id:string,kind:RepositoryKind,remoteId:string):DriveItem=>freeze({kind,id,name:id+(kind==='commit'?'.sdcommit':'.sdcheckpoint'),size:100,createdAt:'2026-10-06T07:30:00.000Z',modifiedAt:'2026-10-06T07:30:00.000Z',remoteId});
@@ -31,7 +31,7 @@ const networkDown=()=>Object.assign(new Error('network down'),{code:'DRIVE_NETWO
 // location with versions of its own, for the sync catch-up.
 // share: whether this device may upload to the shared location (no while it
 // holds data from a newer version).
-function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shared=both,driveList=null,driveDownload=null,sharedBase=async()=>null,share=()=>true,manual=false,localEmpty=false}:Options={}){
+function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shared=both,driveList=null,driveDownload=null,sharedBase=async()=>null,share=()=>true,manual=false,localEmpty=false,pendingReadFails=()=>false}:Options={}){
   const clock=createFakeClock('2026-10-06T08:00:00.000Z'),emitted:Readonly<Record<string,unknown>>[]=[],publishedAt:number[]=[],publishedBy:{by:string;at:number}[]=[],diagnosticStarts:{name:string;label:string;details:unknown}[]=[],coveredBy=new Map<string,string>();
   let current=new clock.Date().toISOString(),authorized=signedIn,expiresAt=clock.now()+expiresInMs,listener:(()=>void)|null=null,publicationHook:(options:unknown)=>unknown=noop,durable:unknown=null;
   const context=vm.createContext({Object,Symbol,TypeError,Error,Date:clock.Date,AbortController,Blob,Promise,Map,Set,TextEncoder,Uint8Array,console,setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout});Reflect.set(context,'globalThis',context);
@@ -42,7 +42,7 @@ function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shar
   const coordinator=method(registeredExports(context,'notice-coordinator'),'createCoordinator')(freeze({setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout}));
   const notifications=freeze({...jsonObject(coordinator),emit:(raw:unknown)=>{emitted.push(jsonObject(raw));return method(coordinator,'emit')(raw);}});
   const presentation=method(registeredExports(context,'backup-presentation'),'createPresentation')(freeze({notifications}));
-  const pending=method(registeredExports(context,'backup-recovery-host'),'createPendingStore')(freeze({sourceRevision:()=>current,diagnostics:freeze({capture:noop}),storage:freeze({read:async()=>durable,write:async(value:unknown)=>{durable=value;},remove:async()=>{durable=null;}})}));
+  const pending=method(registeredExports(context,'backup-recovery-host'),'createPendingStore')(freeze({sourceRevision:()=>current,diagnostics:freeze({capture:noop}),storage:freeze({read:async()=>{if(pendingReadFails())throw new Error('pending retry state unreadable');return durable;},write:async(value:unknown)=>{durable=value;},remove:async()=>{durable=null;}})}));
   // The pipeline and ports are a deliberately partial fake: these scenarios only
   // publish, read the shared base and mark completion; anything else throws.
   // They cross the VM boundary untyped, and every result is decoded on return.
@@ -66,7 +66,8 @@ function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shar
   const runtime=freeze({
     noteChange:(change:Readonly<{urgent:boolean}>)=>call('noteChange',change),flushAutomatic:async(reason:string)=>call('flushAutomatic',reason),automaticWaiting:()=>call('automaticWaiting'),
     backup:async(id:string)=>call('backup',id),scheduleSharedSync:(id:string,reason:string)=>call('scheduleSharedSync',id,reason),wakeBackground:(reason:string)=>call('wakeBackground',reason),
-    backgroundStatus:()=>jsonArray(call('backgroundStatus')).map(row=>jsonObject(row)),diagnosticSync:()=>jsonArray(call('diagnosticSync')).map(row=>jsonObject(row))
+    backgroundStatus:()=>jsonArray(call('backgroundStatus')).map(row=>jsonObject(row)),diagnosticSync:()=>jsonArray(call('diagnosticSync')).map(row=>jsonObject(row)),
+    suspend:(reason:string)=>{const held=call('suspendBackground',reason);return ()=>method(held,'release')();}
   });
   const connected=()=>authorized&&clock.now()<expiresAt;
   const emptyList=async()=>({items:[],overflow:false,ignored:0});
@@ -335,9 +336,116 @@ const cases:string[]=[];
   let attempts=0;t.onPublication(()=>{attempts++;if(attempts===1){t.runtime.noteChange({urgent:true});throw new Error('Simulated provider outage');}});
   t.change(true);await tick(t,t.policy.automaticUrgentMs+1000);
   assert.equal(attempts,1);
+  assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'retry-failure','a failed publication retries as a failure, not as managed recovery');
   await tick(t,20*1000);assert.equal(attempts,1,'same-revision urgency cannot bypass backoff');
   await tick(t,12*1000);assert.equal(attempts,2,'same failed revision retries on the governed backoff');
   cases.push('same-revision urgency obeys backoff');
 }
-assert.equal(cases.length,18,'every scenario ran');
+{
+  // A manual Device Folder backup owns the provider engine. Drive's urgent
+  // automatic backup that falls due meanwhile waits for it instead of
+  // publishing alongside, and keeps its provider-busy provenance.
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',both:true,manual:true});await tick(t,1000);
+  let release=noop;const held=new Promise<void>(resolve=>{release=resolve;});
+  t.onPublication(async()=>{if(t.publishedAt.length===1)await held;});
+  t.change();const manual=t.runtime.backup('device-folder');await tick(t,1000);
+  assert.deepEqual(t.publishedBy.map(row=>row.by),['device-folder'],'the manual Device Folder backup is publishing');
+  t.change(true);await tick(t,t.policy.automaticUrgentMs+5000);
+  assert.deepEqual(t.publishedBy.map(row=>row.by),['device-folder'],'Drive publishes nothing while the manual backup owns the engine');
+  release();await manual;await tick(t,30*1000);
+  assert.equal(t.publishedBy.filter(row=>row.by==='google-drive').length,1,'the waiting change reaches Drive once the engine is free');
+  assert.ok(triggered(t,'provider-busy'),'and its deferral keeps provider-busy provenance');
+  cases.push('an automatic backup waits while a manual one owns the provider');
+}
+for(const [code,trigger,within] of [['REPOSITORY_SYNC_TURN','sync-turn',16*1000],['REPOSITORY_SYNC_BEHIND','shared-behind',2000]] as const){
+  // A manual Drive backup that finds another device saving, or Drive ahead,
+  // hands the work to sync: the retry keeps the exact reason it was queued.
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',shared:true,manual:true});await tick(t,1000);let first=true;
+  t.change();t.onPublication(()=>{if(!first)return;first=false;throw Object.assign(new Error('Drive is not ready for this backup'),{code});});
+  assert.equal(await t.runtime.backup('google-drive'),false,'the manual backup hands over to sync');
+  assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],trigger,`the queued retry is labelled ${trigger}`);
+  await tick(t,within);
+  assert.equal(t.publishedAt.length,2,`the ${trigger} retry runs`);
+  assert.ok(triggered(t,trigger),`and its run keeps the ${trigger} provenance`);
+  cases.push(`a manual backup that meets ${trigger} retries with that reason`);
+}
+{
+  // During a manual Drive attempt a person makes an urgent edit whose
+  // deadline passes while the attempt still runs; the attempt then loses its
+  // turn. That edit is newer than the failed attempt, so it is not held
+  // behind the turn backoff.
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',shared:true,manual:true});await tick(t,1000);let first=true;
+  t.change();t.onPublication(async()=>{if(!first)return;first=false;await t.clock.advance(1000);t.change(true);await t.clock.advance(t.policy.automaticUrgentMs+2000);await t.clock.drainMicrotasks(240);throw Object.assign(new Error('another device is publishing'),{code:'REPOSITORY_SYNC_TURN'});});
+  assert.equal(await t.runtime.backup('google-drive'),false,'the manual attempt lost its turn');
+  await tick(t,10*1000);
+  assert.equal(t.publishedAt.length,2,'the newer edit is backed up before the 15-second turn backoff');
+  assert.ok(triggered(t,'important-change'),'as the urgent change it is');
+  cases.push('a lost turn does not hold back an edit newer than the attempt');
+}
+{
+  // Drive is ahead and catching up keeps failing. An urgent edit made just
+  // before a catch-up retry falls due while that slow retry runs. The failure
+  // replaces only the opportunity it attempted: the edit keeps its own prompt
+  // run instead of waiting out the two-minute catch-up backoff.
+  const id='cp_'+'7'.repeat(32),live:{t:Fixture|null}={t:null},slow={next:false};
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',shared:true,
+    driveList:async({kind})=>({items:kind==='checkpoint'||kind==='commit'?[driveItem(id,kind,kind+'-7')]:[],overflow:false,ignored:0}),
+    driveDownload:async()=>{const own=required(live.t);if(slow.next){slow.next=false;await own.clock.advance(10*1000);await own.clock.drainMicrotasks(240);}throw networkDown();}});
+  live.t=t;const syncs=()=>t.diagnosticStarts.filter(row=>row.name==='provider-sync').length;
+  await tick(t,10*1000);assert.equal(syncs(),1,'signing in tries to catch up, and fails');
+  const retryAt=Date.parse(String(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['nextEligibleAt']||''));
+  await t.clock.advance(retryAt-1000-t.clock.now());await t.clock.drainMicrotasks(240);t.change(true);slow.next=true;
+  await tick(t,50*1000);
+  assert.equal(syncs(),3,'after the slow retry fails, the edit gets its own run within seconds, not after the two-minute catch-up backoff');
+  assert.equal(Reflect.get(Object(t.diagnosticStarts.filter(row=>row.name==='provider-convergence').at(-1)?.details),'trigger'),'important-change','and runs as the urgent change it is');
+  cases.push('a failed catch-up keeps an urgent edit that fell due while it ran');
+}
+{
+  // As above, but the catch-up retry falls due while an app update holds
+  // background work, and only starts after the urgent edit's deadline. It was
+  // eligible before that deadline, so its failure still leaves the edit its
+  // own prompt run: eligibility, not the late start, decides.
+  const id='cp_'+'6'.repeat(32);
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',shared:true,
+    driveList:async({kind})=>({items:kind==='checkpoint'||kind==='commit'?[driveItem(id,kind,kind+'-6')]:[],overflow:false,ignored:0}),
+    driveDownload:async()=>{throw networkDown();}});
+  const syncs=()=>t.diagnosticStarts.filter(row=>row.name==='provider-sync').length;
+  await tick(t,10*1000);assert.equal(syncs(),1,'signing in tries to catch up, and fails');
+  const retryAt=Date.parse(String(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['nextEligibleAt']||''));
+  await t.clock.advance(retryAt-1000-t.clock.now());await t.clock.drainMicrotasks(240);t.change(true);
+  const release=t.runtime.suspend('pwa-update');await tick(t,10*1000);
+  assert.equal(syncs(),1,'the retry waits while the update holds background work');
+  release();await tick(t,30*1000);
+  const runs=t.diagnosticStarts.filter(row=>row.name==='provider-convergence').map(row=>Reflect.get(Object(row.details),'trigger'));
+  assert.equal(syncs(),3,'the late retry fails and the edit still gets its own prompt run');
+  assert.deepEqual(runs.slice(-2),['catch-up-failed','important-change'],'in that order, the edit as the urgent change it is');
+  cases.push('a held retry eligible before an urgent deadline leaves that deadline its own run');
+}
+{
+  // Going to the background flushes changes early; Drive answers that it
+  // needs an app update. That backoff (20 minutes from the flush) must not
+  // push back the change's own automatic deadline, which the flush did not use.
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z'});await tick(t,1000);let refused=true;
+  t.onPublication(()=>{if(refused)throw Object.assign(new Error('Drive holds a newer version'),{code:'REPOSITORY_SYNC_NEEDS_UPDATE'});});
+  const start=t.clock.now();t.change();await tick(t,MINUTE);
+  await t.runtime.flushAutomatic('pagehide');await t.clock.drainMicrotasks(240);refused=false;
+  assert.equal(t.publishedAt.length,2,'both flush rounds were refused');
+  await tick(t,20*MINUTE);
+  assert.equal(t.publishedAt.length,3,'the change still backs up at its own 20-minute deadline');
+  assert.ok(required(t.publishedAt[2])-start<=20*MINUTE+5000,'not 20 minutes after the refused flush');
+  cases.push('a refused early flush keeps the automatic deadline it did not use');
+}
+{
+  // The pending-retry state cannot be read when an urgent backup falls due.
+  // An unknown state is not an absent one: the run retries as such, then backs up.
+  let unreadable=true;
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',pendingReadFails:()=>unreadable});await tick(t,1000);
+  t.change(true);await tick(t,t.policy.automaticUrgentMs+1000);
+  assert.equal(t.publishedAt.length,0,'nothing is published on an unknown retry state');
+  assert.equal(t.runtime.backgroundStatus().find(row=>row['job']==='google-drive convergence')?.['reason'],'state-read-failed','the run retries as an unreadable state, not as managed recovery');
+  unreadable=false;await tick(t,3*MINUTE);
+  assert.equal(t.publishedAt.length,1,'once readable, the change backs up on the retry ladder');
+  cases.push('an unreadable retry state retries under its own reason');
+}
+assert.equal(cases.length,26,'every scenario ran');
 console.log(JSON.stringify({status:'PASS',suite:'automatic-provider-backup',productionRuntime:true,cases},null,2));
