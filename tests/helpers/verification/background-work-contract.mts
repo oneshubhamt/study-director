@@ -7,7 +7,6 @@ import vm from 'node:vm';
 
 const app=readHostHtml();
 const startupOwner=readScript('source/core/startup-host.ts');
-const background=readScript('source/core/repository-background.ts');
 const device=readScript('source/core/device-backup.ts');
 const provider=readScript('source/core/backup-provider.ts');
 const assets=readScript('source/core/asset-maintenance.ts');
@@ -32,10 +31,6 @@ assert.match(metadata,/Number\(value\.version\)!==4/u,'the ordinary runtime read
 
 
 
-// Scheduling policy is shared rather than duplicated in Device and Drive, with suspension settlement and opportunity-driven availability.
-assert.match(background,/maintenanceDefersAcrossObservation[\s\S]*preserveDeferred[\s\S]*maintenanceDelay\(pending/u,'repeated inspection must preserve blocked/error deadlines instead of pulling them into a hot loop');
-assert.match(background,/function createMaintenanceScheduler[\s\S]*state-read-failed[\s\S]*marker-clear-failed[\s\S]*intent-write-failed/u,'shared maintenance lifecycle must retain retry opportunities when durable marker operations fail');
-assert.match(background,/function createIntegrityScheduler[\s\S]*integrityTargetDue[\s\S]*beginBackground\('integrity'[\s\S]*signal:scope\.signal[\s\S]*failureRetryMs/u,'repository integrity recurrence, ownership, cancellation and budget enforcement must be centralized in the shared background module');
 assert.match(host,/function createRevisionFence[\s\S]*function sourceRevision\(\)[\s\S]*input\.local\.getJson\(input\.storageHealthKey,null\)[\s\S]*input\.storageHealth\.lastLocalSaveAt\(\)[\s\S]*Date\.parse\(revision\)[\s\S]*at>latestAt[\s\S]*return latest;/u,'backup source revision must choose the newest valid fast projection instead of trusting a stale raw localStorage mirror first');
 assert.doesNotMatch(host,/return stored&&stored\.lastLocalSaveAt\|\|input\.storageHealth\.lastLocalSaveAt\(\)/u,'raw localStorage must never short-circuit a newer in-memory source revision');
 assert.match(readinessHost,/startupReady=reconcileChangeClock\(\)\.catch\(error=>\{startupReady=null;throw error;\}\)/u,'failed change-clock reconciliation stays retryable');
@@ -46,7 +41,6 @@ assert.match(app,/function ensureDeviceBackupInstalled\(\)\{return requireStorag
 assert.match(readinessHost,/function createAutomaticBackupPolicy\(/u,'automatic backup eligibility policy must live in the checked readiness owner');
 assert.match(app,/AutomaticBackupPolicy=BackupReadinessHostModule\.createAutomaticBackupPolicy\(Object\.freeze\s*\(\{/u,'host must compose automatic backup readiness through the checked owner');
 assert.doesNotMatch(app,/configureAutomaticBackup\(Object\.freeze\s*\(\{covered:/u,'host must not recreate automatic backup eligibility policy inline');
-assert.match(background,/function suspend\(reason='suspended',\{preserveForegroundController=null\}\s*=\{\}\)[\s\S]*foreground\?\.respectBackgroundSuspension===true&&foreground\.controller!==preserveForegroundController[\s\S]*REPOSITORY_BACKGROUND_SUSPENDED[\s\S]*waiting\.push\(foreground\.settlement\)/u,'unrelated provider suspensions must pre-empt and await an automatic foreground handoff, while the same managed sync may retain its own controller');
 assert.match(provider,/function suspendBackground\(reason='pwa-update',\{preserveManagedSync=false\}\s*=\{\}\)[\s\S]*reason==='sync'&&foregroundView\(\)\?\.kind==='sync'[\s\S]*preserveForegroundController:selected\.id===retainedProvider\?retained:null/u,'managed sync may preserve only its own foreground controller');
 assert.match(provider,/async function backupProvider\(id=''\)[\s\S]*attemptRevision=canonicalConvergenceRevision\(\)[\s\S]*backoff:!behind,attemptRevision,trigger:behind\?'shared-behind':'sync-turn'/u,'foreground shared-turn retry must carry its attempt revision and exact trigger provenance');
 assert.match(provider,/function automaticOpportunityUnspent\(selected\s*,eligibleAt\s*=Date\.now\(\)\)[\s\S]*deadline=automaticDueAt\(selected\)[\s\S]*deadline>at\+50/u,'automatic opportunity ownership must be evaluated against scheduler eligibility, not delayed async settlement time');
@@ -69,7 +63,6 @@ assert.match(provider,/providerMaintenanceScheduler\(selected\)\?\.adopt\(cleanu
 assert.match(managedRepository,/function rethrowCleanupControl[\s\S]*AbortError[\s\S]*_MAINTENANCE_BUDGET[\s\S]*catch\(error\)\{rethrowCleanupControl\(error\)/u,'shared repository cleanup must propagate cancellation/work-budget control flow instead of misclassifying it as corruption');
 
 // One ownership/pre-emption model; local executors retain only their transport/cadence work.
-assert.match(background,/function suspend\(reason='suspended',\{preserveForegroundController=null\}\s*=\{\}\)[\s\S]*waiting=\[\][\s\S]*row\.settlement[\s\S]*const settled=waitForSettlement\(waiting\)/u,'shared suspension must expose a settlement barrier rather than merely signal abort');
 assert.match(provider,/if\(busy\|\|sync\?\.catching\)\{schedulePendingProviderBackup\(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,\{trigger:'provider-busy'\}\)/u,'automatic backups never start while a foreground operation owns the engine and retain their deferral provenance');
 assert.match(provider,/async function createProtectedSafety\(id\s*,purpose='before-clear-library',options\s*=\{\}\)[\s\S]*beginForeground\(selected[\s\S]*await foreground\.settled[\s\S]*saveRepositoryProvider/u,'Before Clear Library safety must reserve foreground ownership and settle background work before repository work');
 assert.match(provider,/background\.createIntegrityScheduler[\s\S]*budgetCode:'REPOSITORY_INTEGRITY_BUDGET'[\s\S]*execute:async\(\{target,trigger,nextEligibleAt,signal,checkpoint\}\)/u,'Drive integrity work must use the per-target shared recurrence and receive the shared cancellation signal');
@@ -113,9 +106,6 @@ assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publica
 
 // Coordination boundaries, rather than historical timer/flag spellings. The
 // unit and assembled integration suites establish the behavioral invariants.
-const lifecycle=readScript('source/core/operation-lifecycle.ts');
-assert.match(lifecycle,/function createJob[\s\S]*function reconcile[\s\S]*function wake[\s\S]*function complete/u);
-assert.match(background,/Lifecycle\.createJob/u);
 assert.match(provider,/background\.registerJob\('convergence'/u);
 assert.match(maintenanceHost,/lifecycle\.createGroup/u);assert.match(maintenanceHost,/function install\(\)\s*\{\s*installOwners\(\);return true;\s*\}/u,'the checked owner exposes registration without inventing a wake');assert.match(app,/function installBackgroundOwners\(\)\{return BackgroundMaintenance\?\.install\(\)\|\|false;\}/u,'startup installs checked background owners through a thin bridge');assert.doesNotMatch(app,/\bBackgroundOperations\b/u,'the retired host background group must not remain');assert.match(startupOwner,/ports\.wakeBackground\('ownership'\)/u);assert.match(backupActionsHost,/input\.view\.wakeBackground\('encryption-unlocked'\)/u,'the checked protection owner wakes background work after unlock');assert.match(app,/wakeBackground:reason=>wakeBackgroundOperations\(reason\)/u,'the host supplies the canonical background wake callback');
 assert.match(provider,/budgetMs:background\.integrity\.workBudgetMs/u,'integrity policy must come from the bound coordinator');

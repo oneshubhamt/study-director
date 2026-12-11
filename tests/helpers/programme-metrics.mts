@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {BROWSER_TEST_MANIFEST} from './browser-tests.mts';
-import {readCheckLedger} from './check-ledger.mts';
+import {ownerOf,readCheckLedger} from './check-ledger.mts';
 import {CRITICAL_PATHS} from './coverage-risk.mts';
 import {discoverFastTests,discoverTestFiles} from './test-discovery.mts';
 
@@ -19,14 +19,8 @@ import {discoverFastTests,discoverTestFiles} from './test-discovery.mts';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const read=(file:string)=>fs.readFileSync(path.join(root,file),'utf8');
 const relative=(file:string)=>path.relative(root,file).split(path.sep).join('/');
-const STUB=/^(?:import|export (?:\*|\{[^}]*\}) from) '([^']+\.mts)';$/mu,CHECK=/assert\.(?:match|doesNotMatch)\(/gu;
-
-// The checked owner behind a stable two-line entry, or the file itself.
-function owner(file:string){
-  const text=read(file),target=STUB.exec(text);
-  if(!target||text.split('\n').filter(Boolean).length>3)return file;
-  return relative(path.resolve(root,path.dirname(file),target[1]!));
-}
+const CHECK=/assert\.(?:match|doesNotMatch)\(/gu;
+const owner=(file:string)=>ownerOf(root,file);
 const converted=(file:string)=>file.endsWith('.mts')||owner(file)!==file;
 
 // Owners of tests/architecture/storage entries, for the P6.2 subtotal.
@@ -72,7 +66,7 @@ function strength(){
   execFileSync(process.execPath,[path.join(root,'tests/helpers/assertion-strength.mts'),report],{cwd:root,stdio:'ignore'});
   const parsed:unknown=JSON.parse(fs.readFileSync(report,'utf8')),totals:unknown=typeof parsed==='object'&&parsed!==null?Reflect.get(parsed,'totals'):null;fs.rmSync(path.dirname(report),{recursive:true,force:true});
   const value=(name:string)=>typeof totals==='object'&&totals!==null&&name in totals?String(Reflect.get(totals,name)):'?';
-  return `${value('weaker')} weaker, ${value('missing')} unpaired (each reviewed), ${value('same')} same`;
+  return `${value('weaker')} weaker, ${value('missing')} unpaired (each reviewed), ${value('removed')} removed with ledger proof, ${value('same')} same`;
 }
 
 const head=execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim();

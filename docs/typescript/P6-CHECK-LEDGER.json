@@ -1,22 +1,254 @@
 {
-  "format": "study-director.p6-check-ledger",
-  "version": 1,
-  "areas": [
-    {"id": "background", "name": "Background scheduling", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/storage/background-work-contract.mjs"],
-     "tests": ["tests/unit/backup/repository-background.mjs", "tests/integration/backup/automatic-provider-backup.mjs", "tests/unit/backup/backup-recovery-host.mjs", "tests/integration/backup/pending-provider-recovery.mjs", "tests/integration/storage/managed-provider-backup-pending.mjs"]},
-    {"id": "recovery", "name": "Recovery and restore", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/storage/managed-recovery-contract.mjs", "tests/architecture/storage/backup-recovery-ux-contract.mjs", "tests/architecture/storage/managed-version-history-contract.mjs"], "tests": []},
-    {"id": "ownership", "name": "Session and write ownership", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/storage/cleer-integration.mjs", "tests/architecture/storage/runtime-authority-contract.mjs"], "tests": []},
-    {"id": "repository", "name": "Repository checkpoints", "status": "open", "closed": "", "contracts": [], "tests": []},
-    {"id": "sync", "name": "Sync", "status": "open", "closed": "", "contracts": [], "tests": []},
-    {"id": "persistence", "name": "Persistence and data architecture", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/storage/data-architecture.mjs", "tests/architecture/storage/persistence-boundary.mjs"], "tests": []},
-    {"id": "attachments", "name": "Attachments", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/storage/attachment-aware-reconciliation.mjs"], "tests": []},
-    {"id": "exports", "name": "Exports", "status": "open", "closed": "",
-     "contracts": ["tests/architecture/exports/export-hash-boundary.mjs", "tests/architecture/exports/file-worker-bundle.mjs", "tests/architecture/backup/host-export-port.mjs"], "tests": []}
-  ],
-  "checks": []
+ "format": "study-director.p6-check-ledger",
+ "version": 1,
+ "areas": [
+  {
+   "id": "background",
+   "name": "Background scheduling",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/storage/background-work-contract.mjs"
+   ],
+   "tests": [
+    "tests/unit/backup/repository-background.mjs",
+    "tests/integration/backup/automatic-provider-backup.mjs",
+    "tests/unit/backup/backup-recovery-host.mjs",
+    "tests/integration/backup/pending-provider-recovery.mjs",
+    "tests/integration/storage/managed-provider-backup-pending.mjs"
+   ]
+  },
+  {
+   "id": "recovery",
+   "name": "Recovery and restore",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/storage/managed-recovery-contract.mjs",
+    "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+    "tests/architecture/storage/managed-version-history-contract.mjs"
+   ],
+   "tests": []
+  },
+  {
+   "id": "ownership",
+   "name": "Session and write ownership",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/storage/cleer-integration.mjs",
+    "tests/architecture/storage/runtime-authority-contract.mjs"
+   ],
+   "tests": []
+  },
+  {
+   "id": "repository",
+   "name": "Repository checkpoints",
+   "status": "open",
+   "closed": "",
+   "contracts": [],
+   "tests": []
+  },
+  {
+   "id": "sync",
+   "name": "Sync",
+   "status": "open",
+   "closed": "",
+   "contracts": [],
+   "tests": []
+  },
+  {
+   "id": "persistence",
+   "name": "Persistence and data architecture",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/storage/data-architecture.mjs",
+    "tests/architecture/storage/persistence-boundary.mjs"
+   ],
+   "tests": []
+  },
+  {
+   "id": "attachments",
+   "name": "Attachments",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/storage/attachment-aware-reconciliation.mjs"
+   ],
+   "tests": []
+  },
+  {
+   "id": "exports",
+   "name": "Exports",
+   "status": "open",
+   "closed": "",
+   "contracts": [
+    "tests/architecture/exports/export-hash-boundary.mjs",
+    "tests/architecture/exports/file-worker-bundle.mjs",
+    "tests/architecture/backup/host-export-port.mjs"
+   ],
+   "tests": []
+  }
+ ],
+ "checks": [
+  {
+   "id": "bwc-observation-preserves-deferred",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "repeated inspection must preserve blocked/error deadlines instead of pulling them into a hot loop",
+   "original": "/maintenanceDefersAcrossObservation[\\s\\S]*preserveDeferred[\\s\\S]*maintenanceDelay\\(pending/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(markCalls,1,'a deferred blocked state must not be pulled forward by repeated observation');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "const preserveDeferred=!!pending&&!maintenanceActionable(pending,nowMs())&&maintenanceDefersAcrossObservation(pending);",
+     "replace": "const preserveDeferred=false;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-maintenance-failures-keep-retry",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "shared maintenance lifecycle must retain retry opportunities when durable marker operations fail",
+   "original": "/function createMaintenanceScheduler[\\s\\S]*state-read-failed[\\s\\S]*marker-clear-failed[\\s\\S]*intent-write-failed/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.deepEqual(fake.pending(),[module.maintenance.errorMs],'unreadable maintenance state keeps a retry instead of being dropped');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "schedule(MAINTENANCE.errorMs,'state-read-failed','replace');return freeze({status:'pending',reason:'state-read-failed',nextEligibleAt",
+     "replace": "return freeze({status:'idle',reason:'state-read-failed',nextEligibleAt"
+    },
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(cell.stored?.reason,'marker-clear-failed','maintenance whose marker cannot be cleared is recorded as still pending');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "          if(!cleared){const persisted=await persistPending('marker-clear-failed'",
+     "replace": "          if(false){const persisted=await persistPending('marker-clear-failed'"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(await fixture.request('failure-cleanup',1000),false,'a request whose durable write fails is reported as not persisted');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "if(!ok){emit('intent-write-failed',{reason:String(reason||'error'),nextEligibleAt});return freeze({ok:false,",
+     "replace": "if(!ok){emit('intent-write-failed',{reason:String(reason||'error'),nextEligibleAt});return freeze({ok:true,"
+    }
+   ]
+  },
+  {
+   "id": "bwc-integrity-recurrence-and-cancellation",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "repository integrity recurrence, ownership, cancellation and budget enforcement must be centralized in the shared integrity scheduler",
+   "original": "/function createIntegrityScheduler[\\s\\S]*integrityTargetDue[\\s\\S]*beginBackground\\('integrity'[\\s\\S]*signal:scope\\.signal[\\s\\S]*failureRetryMs/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(seen.signal.aborted,true,'foreground work cancels running verification through the signal the executor was given');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "const result=await input.execute(freeze({target,trigger,nextEligibleAt,signal:scope.signal,checkpoint}))",
+     "replace": "const result=await input.execute(freeze({target,trigger,nextEligibleAt,signal:new AbortController().signal,checkpoint}))"
+    },
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(result.reason,'not-due','a check completed within its interval is not repeated');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "if(!integrityTargetDue(target,now)){",
+     "replace": "if(false){"
+    },
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.deepEqual(fake.pending(),[module.integrity.failureRetryMs],'an unexpected verification failure waits a day before retrying');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "preempted?INTEGRITY.retryMs:INTEGRITY.failureRetryMs",
+     "replace": "preempted?INTEGRITY.retryMs:INTEGRITY.retryMs"
+    }
+   ]
+  },
+  {
+   "id": "bwc-suspension-preempts-unless-own-sync",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "unrelated provider suspensions must pre-empt and await an automatic foreground handoff, while the same managed sync may retain its own controller",
+   "original": "/function suspend\\(reason='suspended',\\{preserveForegroundController=null\\}\\s*=\\{\\}\\)[\\s\\S]*foreground\\?\\.respectBackgroundSuspension===true&&foreground\\.controller!==preserveForegroundController[\\s\\S]*REPOSITORY_BACKGROUND_SUSPENDED[\\s\\S]*waiting\\.push\\(foreground\\.settlement\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(automatic.signal.aborted,false,'managed recovery must not cancel the automatic sync that initiated its own suspension');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "foreground?.respectBackgroundSuspension===true&&foreground.controller!==preserveForegroundController",
+     "replace": "foreground?.respectBackgroundSuspension===true"
+    },
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(settled,false,'suspension settlement waits for the automatic foreground handoff to release');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "        waiting.push(foreground.settlement);\n",
+     "replace": "\n"
+    }
+   ]
+  },
+  {
+   "id": "bwc-suspension-settlement-barrier",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "shared suspension must expose a settlement barrier rather than merely signal abort",
+   "original": "/function suspend\\(reason='suspended',\\{preserveForegroundController=null\\}\\s*=\\{\\}\\)[\\s\\S]*waiting=\\[\\][\\s\\S]*row\\.settlement[\\s\\S]*const settled=waitForSettlement\\(waiting\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-background.mts",
+     "assertions": [
+      "assert.equal(settled,false,'suspension settlement must wait until aborted background work actually releases');"
+     ],
+     "file": "source/core/repository-background.ts",
+     "find": "row.controller.abort(backgroundAbort(row.preemptCode,`${row.preemptMessage} (${label})`));waiting.push(row.settlement);}",
+     "replace": "row.controller.abort(backgroundAbort(row.preemptCode,`${row.preemptMessage} (${label})`));}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-lifecycle-job-functions-present",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "operation-lifecycle defines createJob, reconcile, wake and complete",
+   "original": "/function createJob[\\s\\S]*function reconcile[\\s\\S]*function wake[\\s\\S]*function complete/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin on function names. Every registered job in repository-background (registerJob, wake, run, settled) executes them, so a missing or renamed function fails those tests at load or first use."
+  },
+  {
+   "id": "bwc-background-uses-lifecycle-jobs",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "repository-background builds its jobs with Lifecycle.createJob",
+   "original": "/Lifecycle\\.createJob/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin on the call spelling. registerJob, discovery, wake and retry behavior in repository-background exercise the lifecycle job it creates."
+  }
+ ]
 }

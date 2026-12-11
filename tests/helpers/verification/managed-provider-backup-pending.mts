@@ -212,7 +212,7 @@ type Fixture=ReturnType<typeof setup>;
 async function drain(fixture:Fixture){await settleUntil(()=>!fixture.status().running);}
 for(const fault of ['read','write','commit'] as const){
   const h=host();await h.clear(DRIVE);let executions=0;const fixture=setup(h,async()=>{executions++;return {gcPending:false};});transactionFaults[fault]=true;
-  assert.equal(await fixture.request('failure-cleanup',1000),false);assert.equal(await h.read(DRIVE),null);assert.equal(fixture.status().intentPending,true);assert.equal(fixture.status().pending,true);assert.equal(executions,0);
+  assert.equal(await fixture.request('failure-cleanup',1000),false,'a request whose durable write fails is reported as not persisted');assert.equal(await h.read(DRIVE),null);assert.equal(fixture.status().intentPending,true);assert.equal(fixture.status().pending,true);assert.equal(executions,0);
   await fixture.fake.advance(300001);await drain(fixture);assert.equal(fixture.status().intentPending,true,'continued persistence failure must retain a retryable request');assert.ok(fixture.fake.pending().some(delay=>delay>=299000));assert.equal(executions,0);
   transactionFaults[fault]=false;await fixture.fake.advance(300001);await drain(fixture);assert.equal(fixture.status().intentPending,false);assert.equal(reason(await h.read(DRIVE)),'failure-cleanup');
   await fixture.fake.advance(1001);await settleUntil(()=>executions===1);await drain(fixture);assert.equal(await h.read(DRIVE),null);fixture.clearAllScheduled();recoveryCases.push('first '+fault+' failure and repeated recovery');

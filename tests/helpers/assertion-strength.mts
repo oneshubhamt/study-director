@@ -11,13 +11,14 @@
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {readCheckLedger} from './check-ledger.mts';
 
 type Assertion={op:string;args:readonly string[];message:string;line:number};
-type Verdict='same'|'changed'|'weaker'|'moved'|'missing';
+type Verdict='same'|'changed'|'weaker'|'moved'|'missing'|'removed';
 type Finding={verdict:Verdict;original:Assertion;successor:Assertion|null;where:string};
 type FileReport={original:string;successor:string;assertions:number;counts:Record<Verdict,number>;findings:readonly Finding[]};
-const VERDICTS=['same','changed','weaker','moved','missing'] as const satisfies readonly Verdict[];
-const noCounts=():Record<Verdict,number>=>({same:0,changed:0,weaker:0,moved:0,missing:0});
+const VERDICTS=['same','changed','weaker','moved','missing','removed'] as const satisfies readonly Verdict[];
+const noCounts=():Record<Verdict,number>=>({same:0,changed:0,weaker:0,moved:0,missing:0,removed:0});
 
 const BASELINE_DEFAULT='66cffde8';
 const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8',maxBuffer:256*1024*1024});
@@ -183,14 +184,16 @@ function main(){
   if(!reportPath)throw new Error('Usage: node tests/helpers/assertion-strength.mts <report.json> [baseline-sha]');
   const current=new Map<string,readonly Assertion[]>();
   for(const file of git('ls-files','tests').split('\n').filter(name=>/\.m?[jt]s$/u.test(name)))current.set(file,assertions(fs.readFileSync(file,'utf8')));
-  const files:FileReport[]=[],added:string[]=[];
+  const files:FileReport[]=[],added:string[]=[],removals=readCheckLedger(process.cwd()).checks;
   const existed=new Set(git('ls-tree','-r','--name-only',baseline,'tests').split('\n'));
   for(const pair of convertedPairs()){
     if(!existed.has(pair.original)){added.push(pair.original);continue;}
     const before=git('show',`${baseline}:${pair.original}`);
     const original=assertions(before),successor=current.get(pair.successor)??[];
     const elsewhere=new Map([...current].filter(([file])=>file!==pair.successor));
-    const findings=compare(original,successor,elsewhere);
+    // A check removed with a recorded proof (P6-CHECK-LEDGER) is reported as removed, naming its row.
+    const ledgered=new Map(removals.filter(row=>row.contract===pair.original).map(row=>[normalizeExpression(row.original),row.id]));
+    const findings=compare(original,successor,elsewhere).map(item=>{const row=item.verdict==='missing'?ledgered.get(normalizeExpression(item.original.args[1]??'')):undefined;return row?{...item,verdict:'removed' as const,where:row}:item;});
     const counts=noCounts();for(const item of findings)counts[item.verdict]++;
     files.push({original:pair.original,successor:pair.successor,assertions:original.length,counts,findings:findings.filter(item=>item.verdict!=='same')});
   }
