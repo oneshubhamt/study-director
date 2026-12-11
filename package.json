@@ -51,7 +51,7 @@
     "oxlint": "1.89.0",
     "oxlint-tsgolint": "7.0.2005",
     "style-mod": "4.1.4",
-    "terser": "5.51.2",
+    "terser": "5.51.4",
     "typescript": "7.0.2"
   },
   "packageManager": "npm@12.2.1",

@@ -16,7 +16,7 @@ export const DEPENDENCY_INVENTORY=Object.freeze([
   dependency('source-map','0.6.1','build-only',false,'BSD-3-Clause'),
   dependency('source-map-support','0.5.21','build-only',false,'MIT'),
   dependency('style-mod','4.1.4','bundled-runtime',true,'MIT'),
-  dependency('terser','5.51.2','build-only',true,'BSD-2-Clause'),
+  dependency('terser','5.51.4','build-only',true,'BSD-2-Clause'),
   dependency('@oxlint-tsgolint/darwin-arm64','7.0.2005','build-only',false,'MIT'),
   dependency('@oxlint-tsgolint/darwin-x64','7.0.2005','build-only',false,'MIT'),
   dependency('@oxlint-tsgolint/linux-arm64','7.0.2005','build-only',false,'MIT'),
