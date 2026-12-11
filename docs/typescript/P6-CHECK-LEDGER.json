@@ -1,0 +1,22 @@
+{
+  "format": "study-director.p6-check-ledger",
+  "version": 1,
+  "areas": [
+    {"id": "background", "name": "Background scheduling", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/storage/background-work-contract.mjs"],
+     "tests": ["tests/unit/backup/repository-background.mjs", "tests/integration/backup/automatic-provider-backup.mjs", "tests/unit/backup/backup-recovery-host.mjs", "tests/integration/backup/pending-provider-recovery.mjs", "tests/integration/storage/managed-provider-backup-pending.mjs"]},
+    {"id": "recovery", "name": "Recovery and restore", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/storage/managed-recovery-contract.mjs", "tests/architecture/storage/backup-recovery-ux-contract.mjs", "tests/architecture/storage/managed-version-history-contract.mjs"], "tests": []},
+    {"id": "ownership", "name": "Session and write ownership", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/storage/cleer-integration.mjs", "tests/architecture/storage/runtime-authority-contract.mjs"], "tests": []},
+    {"id": "repository", "name": "Repository checkpoints", "status": "open", "closed": "", "contracts": [], "tests": []},
+    {"id": "sync", "name": "Sync", "status": "open", "closed": "", "contracts": [], "tests": []},
+    {"id": "persistence", "name": "Persistence and data architecture", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/storage/data-architecture.mjs", "tests/architecture/storage/persistence-boundary.mjs"], "tests": []},
+    {"id": "attachments", "name": "Attachments", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/storage/attachment-aware-reconciliation.mjs"], "tests": []},
+    {"id": "exports", "name": "Exports", "status": "open", "closed": "",
+     "contracts": ["tests/architecture/exports/export-hash-boundary.mjs", "tests/architecture/exports/file-worker-bundle.mjs", "tests/architecture/backup/host-export-port.mjs"], "tests": []}
+  ],
+  "checks": []
+}

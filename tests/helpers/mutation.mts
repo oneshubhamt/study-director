@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {captureOutcome} from './subprocess.mts';
+import {readCheckLedger} from './check-ledger.mts';
 import {classify,parseEvidence} from './mutation-evidence.mts';
 import type {ChildOutcome,MutationOutcome} from './mutation-evidence.mts';
 import {createHash} from 'node:crypto';
@@ -411,17 +412,27 @@ if(requested.includes('--probe')){
   probe('probe-unrelated-assertion',importLine+" assert.fail('unrelated probe');",'unrelated-failure');
   probe('probe-unsettled-await',importLine+' await new Promise(()=>{});','unsettled-await');
   probe('probe-timeout',importLine+' await new Promise(resolve=>setTimeout(resolve,60000));','timeout',5000);
+}else if(requested[0]==='--ledger'){
+  // Replays the proof behind each source-text check removed in P6.2: the
+  // ledger row's mutation must fail its witness through the intended assertion.
+  const ids=requested.slice(1),proofs=readCheckLedger(root).checks.flatMap(check=>check.disposition==='replaced'&&(!ids.length||ids.includes(check.id))?[check]:[]);
+  if(ids.length&&(new Set(ids).size!==ids.length||proofs.length!==ids.length))throw new Error(`Unknown, repeated or unproved ledger check among: ${ids.join(', ')}`);
+  report(proofs.map(check=>announce(runMutation({id:check.id,...check.mutation,tests:[check.witness.test]},check.witness.assertions),`node tests/helpers/mutation.mjs --ledger ${check.id}`)));
 }else{
   const selected=requested.length?mutations.filter(mutation=>requested.includes(mutation.id)):mutations;
   if(requested.length&&selected.length!==requested.length)throw new Error(`Unknown or repeated mutation id. Available: ${mutations.map(item=>item.id).join(', ')}`);
-  const results=selected.map(mutation=>{
+  report(selected.map(mutation=>{
     const anchors=witnesses[mutation.id];
     if(!anchors)throw new Error(`No intended assertions for ${mutation.id}`);
-    const result=runMutation(mutation,anchors);
-    console.log(JSON.stringify({...result,replay:`npm run test:mutation -- ${mutation.id}`}));
-    console.log(`${result.outcome.toUpperCase()} ${mutation.id}`);
-    return result;
-  });
+    return announce(runMutation(mutation,anchors),`npm run test:mutation -- ${mutation.id}`);
+  }));
+}
+function announce(result:ReturnType<typeof runMutation>,replay:string){
+  console.log(JSON.stringify({...result,replay}));
+  console.log(`${result.outcome.toUpperCase()} ${result.id}`);
+  return result;
+}
+function report(results:readonly ReturnType<typeof runMutation>[]){
   const failed=results.filter(result=>result.outcome!=='killed');
   console.log(JSON.stringify({status:failed.length?'FAIL':'PASS',mutants:results.length,killed:results.length-failed.length,failed:failed.map(({id,outcome})=>({id,outcome}))},null,2));
   if(failed.length)process.exitCode=1;

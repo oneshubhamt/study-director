@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {BROWSER_TEST_MANIFEST} from './browser-tests.mts';
+import {readCheckLedger} from './check-ledger.mts';
 import {CRITICAL_PATHS} from './coverage-risk.mts';
 import {discoverFastTests,discoverTestFiles} from './test-discovery.mts';
 
@@ -79,10 +80,14 @@ const checks=sourceTextChecks(),passes=passProgress();
 const fast=['unit','integration','architecture'].map(category=>discoverFastTests(root,category).length);
 const browser=[BROWSER_TEST_MANIFEST.smoke.length,BROWSER_TEST_MANIFEST.feature.length,BROWSER_TEST_MANIFEST.extended.length];
 const n=(value:number)=>value.toLocaleString('en-US'),sum=(values:number[])=>values.reduce((a,b)=>a+b,0);
+const ledger=readCheckLedger(root),closed=ledger.areas.filter(area=>area.status==='closed');
+const removed=(disposition:string)=>ledger.checks.filter(check=>check.disposition===disposition).length;
 const passText=[...passes].sort(([a],[b])=>a.localeCompare(b)).map(([pass,{done,total,gone}])=>`P${pass} ${done}/${total}${gone?` (${gone} merged away)`:''}`).join('; ');
 const rows:[string,string,string,string][]=[
+  ['P6.2 areas closed (D-18 definition of done)','0',`${closed.length} of ${ledger.areas.length}${closed.length?` (${closed.map(area=>area.id).join(', ')})`:''}`,'Every area closed with its indicators moved'],
   ['Source-text checks in architecture owners','1,244',`${n(checks.total)} (storage ${checks.storage})`,'Behavioral ones replaced by mutant-proven tests; the rest kept for a reason'],
   ['…classified (kept with a structural reason)','0',`${checks.classified} of ${n(checks.total)}`,'Every remaining check classified'],
+  ['…removed with recorded proof (P6-CHECK-LEDGER)','0',`${removed('replaced')} replaced by a proven witness, ${removed('retired')} retired`,'Each removal replayable with mutation.mjs --ledger'],
   ['Fast-suite files (unit/integration/architecture)','170',`${sum(fast)} (${fast.join('/')})`,'Grouped by failure domain where measurement supports it; F33\'s ~95 is an estimate, not a target'],
   ['Browser tests (smoke/feature/extended)','59 (13/36/10)',`${sum(browser)} (${browser.join('/')})`,'Merged only where setup and failure modes match (P6.4)'],
   ['Permanent mutants','14',String(permanentMutants()),'Each guarded fault proven through its intended assertion'],

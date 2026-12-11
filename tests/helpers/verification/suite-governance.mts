@@ -9,6 +9,7 @@ import {RELEASE_TEST_SET} from '../../helpers/release-tests.mts';
 import {validateBrowserQuarantineEntries,validateBrowserQuarantines} from '../../helpers/quarantine.mts';
 import {externalOutputPath,repositoryRoot} from '../../helpers/output-paths.mts';
 import {evaluateBugRegressionPolicy} from '../../helpers/bug-regression-policy.mts';
+import {readCheckLedger} from '../../helpers/check-ledger.mts';
 
 const layers=['unit','integration','browser','architecture'];
 const generatedRoots=['qa','coverage','.nyc_output','test-results','.study-director-test-artifacts'];
@@ -79,4 +80,8 @@ assert.equal(evaluateBugRegressionPolicy({title:'fix: restore rollback',changedF
 assert.equal(evaluateBugRegressionPolicy({title:'fix: canonical values',changedFiles:['source/core/canonical.ts','tests/unit/app/canonical.mts']}).passed,true,'typed regression tests count as regression protection');
 assert.equal(evaluateBugRegressionPolicy({title:'feat: new theme',changedFiles:['source/app.html']}).required,false);
 
-console.log(JSON.stringify({status:'PASS',tests:tests.length,exactDuplicates:0,quarantines:quarantines.length},null,2));
+// P6.2 check ledger: every area's files exist and every recorded proof still
+// names a unique witness assertion and a unique mutation site (replayed by mutation.mjs --ledger).
+const ledger=readCheckLedger(repositoryRoot);
+for(const area of ledger.areas)for(const file of [...area.contracts,...area.tests])assert.ok(fs.existsSync(file),`check-ledger area ${area.id} names a missing file: ${file}`);
+console.log(JSON.stringify({status:'PASS',tests:tests.length,exactDuplicates:0,quarantines:quarantines.length,ledgerChecks:ledger.checks.length},null,2));
