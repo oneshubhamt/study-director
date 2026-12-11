@@ -25,6 +25,7 @@
     "tests/helpers/verification/integrity-continuation.mts",
     "tests/helpers/verification/exports.mts",
     "tests/helpers/verification/integration-encryption.mts",
-    "tests/helpers/verification/repository-background.mts"
+    "tests/helpers/verification/repository-background.mts",
+    "tests/helpers/verification/automatic-provider-backup.mts"
   ]
 }
