@@ -153,7 +153,7 @@ for(const outcome of ['completed','failed','budget','preempted','gc-grace'] as c
     throw Object.assign(new Error(outcome),outcome==='failed'?{}:{name:'AbortError',code:outcome==='budget'?'TEST_BUDGET':'TEST_PREEMPT'});
   });
   const older=fixture.run('old');await settleUntil(()=>entered);assert.equal(await fixture.request('failure-cleanup',1000),true);const newer=await h.read(DRIVE);release();const result=await older;
-  assert.equal(field(result,'status'),'pending');assert.equal(field(result,'reason'),'newer-request');assert.equal(JSON.stringify(await host().read(DRIVE)),JSON.stringify(newer),'restart must preserve the exact new request and deadline');
+  assert.equal(field(result,'status'),'pending','an older completion cannot retire a request made while it ran');assert.equal(field(result,'reason'),'newer-request');assert.equal(JSON.stringify(await host().read(DRIVE)),JSON.stringify(newer),'restart must preserve the exact new request and deadline');
   await fixture.fake.advance(1001);await settleUntil(()=>executions===2);await settleUntil(()=>!fixture.status().running);assert.equal(await h.read(DRIVE),null);fixture.clearAllScheduled();intentCases.push('request during '+outcome);
 }
 for(const cleanup of [{gcPending:false},{gcPending:true,gcDeferred:1}]){
@@ -170,16 +170,41 @@ for(const cleanup of [{gcPending:false},{gcPending:true,gcDeferred:1}]){
 }
 for(const fault of ['read','write','commit'] as const){
   const h=host();await h.mark(DRIVE,{reason:'retained',nextEligibleAt:new Date().toISOString()});const before=await h.read(DRIVE);transactionFaults[fault]=true;
-  assert.equal(await h.clear(DRIVE,before),false);transactionFaults[fault]=false;assert.deepEqual(await h.read(DRIVE),before);assert.equal(await h.clear(DRIVE,before),true);intentCases.push(fault+' failure retains intent');
+  assert.equal(await h.clear(DRIVE,before),false,'a clear whose read, write or commit fails keeps the request');transactionFaults[fault]=false;assert.deepEqual(await h.read(DRIVE),before);assert.equal(await h.clear(DRIVE,before),true);intentCases.push(fault+' failure retains intent');
 }
 {
   const h=host();await h.mark(FOLDER,{reason:'device-work',nextEligibleAt:new Date().toISOString()});const device=await h.read(FOLDER);await h.mark(DRIVE,{reason:'drive-work',nextEligibleAt:new Date().toISOString()});
   await h.clear(DRIVE,await h.read(DRIVE));assert.deepEqual(await h.read(FOLDER),device);await h.clear(FOLDER,device);intentCases.push('independent providers');
 }
+{
+  // Rescheduling the request the caller read keeps its identity; only a new request gets a new one.
+  const h=host();await h.clear(DRIVE);await h.mark(DRIVE,{reason:'gc-grace',nextEligibleAt:new Date().toISOString()});const before=await h.read(DRIVE);
+  await h.mark(DRIVE,{reason:'gc-grace',nextEligibleAt:new Date(Date.now()+60000).toISOString()},before);const after=await h.read(DRIVE);
+  assert.equal(requestId(after),requestId(before),'rescheduling the request it read keeps that request\'s identity');assert.notEqual(field(after,'nextEligibleAt'),field(before,'nextEligibleAt'));
+  await h.clear(DRIVE,after);intentCases.push('conditional reschedule keeps request identity');
+}
+{
+  // A request records the repository it was made for, so one left from another repository can be recognized.
+  const h=host();await h.mark(DRIVE,{reason:'repository-state',nextEligibleAt:new Date().toISOString(),repositoryScope:'repository-a'});
+  assert.equal(field(await h.read(DRIVE),'repositoryScope'),'repository-a','a request records the repository it was made for');
+  await h.mark(DRIVE,{reason:'gc-grace',nextEligibleAt:new Date().toISOString()},await h.read(DRIVE));
+  assert.equal(field(await h.read(DRIVE),'repositoryScope'),'repository-a','a reschedule that names no repository keeps the recorded one');
+  await h.clear(DRIVE);intentCases.push('requests record their repository');
+}
+{
+  const h=host(),before=strictWrites;await h.mark(DRIVE,{reason:'strict',nextEligibleAt:new Date().toISOString()});await h.clear(DRIVE);
+  assert.equal(strictWrites,before+2,'maintenance requests are written and cleared with strict durability');intentCases.push('strict request writes');
+}
 // Older payload versions are converted once by the compatibility host; the ordinary runtime rejects them.
 for(const version of [1,2,3]){
   const at=new Date().toISOString(),entry:Record<string,string>={providerId:DRIVE,requestedAt:at};if(version>=2)Object.assign(entry,{nextEligibleAt:at,reason:'legacy-work'});if(version>=3)entry['repositoryScope']='actual-repository';
   await assert.rejects(backupMeta().write('repositoryMaintenancePending',{format:'study-director.repository-maintenance-pending',version,entries:[entry]},{strict:true}),/not canonical/u);intentCases.push('older payload '+version+' rejected');
+}
+{
+  // The version gate itself: a current-shape payload that claims an older version is refused.
+  const at=new Date().toISOString(),entry={providerId:DRIVE,requestedAt:at,nextEligibleAt:at,reason:'requested',repositoryScope:'',requestId:''};
+  await assert.rejects(backupMeta().write('repositoryMaintenancePending',{format:'study-director.repository-maintenance-pending',version:3,entries:[entry]},{strict:true}),/not canonical/u,'only the current maintenance request version is read');
+  intentCases.push('current shape with an older version rejected');
 }
 {
   // A converted intent carries no request identity yet; the next mark assigns one.
@@ -247,3 +272,105 @@ for(const when of ['before-retry','during-read'] as const){
   await fixture.fake.advance(1001);await drain(fixture);assert.equal(await h.read(DRIVE),null);fixture.clearAllScheduled();recoveryCases.push('old completion cannot retire failed new request');
 }
 console.log(JSON.stringify({status:'PASS',suite:'repository-maintenance-first-intent-recovery',cases:recoveryCases.length,recoveryCases,canonicalHostAndMetadata:true},null,2));
+
+// The maintenance host's shared background gate and daily upkeep job, driven
+// against fake data and foreground owners.
+const Lifecycle=module('operation-lifecycle');
+type ForegroundOwner='mutation'|'attachmentIngest'|'exports'|'backupController'|'providers';
+type Gate={owned:boolean;initialized:boolean;reset:boolean;busy:Partial<Record<ForegroundOwner,'busy'|'throws'>>;result:Readonly<Record<string,unknown>>};
+type Timers=Readonly<{now():number;setTimeout(callback:()=>void,delay:number):number;clearTimeout(id:number):void}>;
+const gate=(overrides:Partial<Gate>={}):Gate=>({owned:true,initialized:true,reset:false,busy:{},result:freeze({status:'completed'}),...overrides});
+function backgroundHost(state:Gate,timers:Timers){
+  const calls:{runs:number;purges:number;cleanups:number[];traces:string[];wakes:string[]}={runs:0,purges:0,cleanups:[],traces:[],wakes:[]};
+  const owner=(name:ForegroundOwner)=>freeze({status:()=>{const busy=state.busy[name];if(busy==='throws')throw new Error('foreground status unavailable');return freeze({busy:busy==='busy',active:busy==='busy'});}});
+  const controller=method(MaintenanceHost,'createBackground')(freeze({
+    lifecycle:Lifecycle,environment:timers,
+    authority:freeze({canMutate:()=>state.owned,fullyInitialized:()=>state.initialized,storageResetUnresolved:()=>state.reset,unsupportedDataHeld:()=>false}),
+    foreground:freeze({pwaReserved:()=>false,mutation:owner('mutation'),attachmentIngest:owner('attachmentIngest'),exports:owner('exports'),backupController:owner('backupController'),providers:owner('providers')}),
+    data:freeze({maintenance:freeze({run:async()=>{calls.runs++;return state.result;},status:()=>freeze({})}),notes:freeze({purgeExpiredTrash:()=>{calls.purges++;return 0;}})}),
+    diagnostics:freeze({capture(){},start:(name:string)=>{calls.traces.push(name);return 'trace';},mark(){},finish(){},fail(){}}),
+    backgroundOwners:()=>freeze([freeze(['observer',freeze({wake:(trigger:string)=>{calls.wakes.push(trigger);}})])]),
+    scheduleAssetMaintenance:(delay:number)=>{calls.cleanups.push(delay);return true;},
+    intervals:freeze({maintenanceMs:86400000,failureRetryMs:300000,assetCleanupDelayMs:5000,foregroundRecheckMs:15000})
+  }));
+  const job=field(controller,'job');
+  return {calls,
+    blocker:(options?:Readonly<{housekeeping:boolean}>)=>jsonString(method(controller,'backgroundBlocker')(options)),
+    upkeepBlocker:()=>jsonString(method(controller,'upkeepBlocker')()),
+    install:()=>method(controller,'install')(),wake:(trigger:string)=>method(controller,'wake')(trigger),
+    run:async(trigger:string)=>jsonRecord(await method(job,'run')(trigger)),
+    waitForClosedTabLease:async(canMutate:()=>boolean,foreignActive:()=>boolean)=>method(controller,'waitForClosedTabLease')(freeze({canMutate}),freeze({foreignActive}))};
+}
+const gateCases:string[]=[];
+{
+  const state=gate(),host=backgroundHost(state,clock());
+  assert.equal(host.blocker(),'','an initialized tab that holds write ownership may run background work');
+  state.owned=false;assert.equal(host.blocker(),'awaiting-control','a tab without write ownership runs no background work');state.owned=true;
+  state.initialized=false;assert.equal(host.blocker(),'startup','background work waits until start-up has finished');state.initialized=true;
+  state.reset=true;assert.equal(host.blocker(),'storage-reset','housekeeping waits while a browser-data clear is unresolved');
+  assert.equal(host.blocker(freeze({housekeeping:false})),'','work that is not housekeeping is not held by an unresolved clear');
+  gateCases.push('shared background gate');
+}
+{
+  // Canonical data maintenance uses the shared gate but is not housekeeping.
+  const state=gate({owned:false}),host=backgroundHost(state,clock());
+  const denied=await host.run('unowned');assert.equal(host.calls.runs,0,'canonical maintenance does not run in a tab without write ownership');assert.equal(denied['reason'],'awaiting-control');
+  state.owned=true;state.reset=true;await host.run('during-clear');assert.equal(host.calls.runs,1,'canonical maintenance still runs while a browser-data clear is unresolved');
+  gateCases.push('canonical maintenance gate');
+}
+for(const name of ['mutation','attachmentIngest','exports','backupController','providers'] as const){
+  const host=backgroundHost(gate({busy:{[name]:'busy'}}),clock());
+  assert.equal(host.upkeepBlocker(),'foreground-busy',`local upkeep yields while ${name} is busy`);
+  await host.run('busy');assert.equal(host.calls.runs,0,`maintenance does not run while ${name} is busy`);
+  gateCases.push('yields to '+name);
+}
+{
+  const host=backgroundHost(gate({busy:{providers:'throws'}}),clock());
+  assert.equal(host.upkeepBlocker(),'foreground-busy','a foreground status that cannot be read holds local upkeep');
+  gateCases.push('unreadable foreground status holds upkeep');
+}
+{
+  // Completed daily upkeep empties expired Recently deleted notes, then sweeps
+  // unused attachments, and comes back a day later.
+  const timers=clock(),host=backgroundHost(gate(),timers);
+  assert.equal((await host.run('daily'))['status'],'completed');
+  assert.deepEqual(host.calls.traces,['data-maintenance'],'each run is traced as data maintenance in diagnostics');
+  assert.equal(host.calls.purges,1,'completed upkeep empties expired Recently deleted notes');
+  assert.deepEqual(host.calls.cleanups,[5000],'completed upkeep schedules the unused-attachment sweep');
+  assert.deepEqual(timers.pending(),[86400000],'the next daily upkeep is a day later');
+  gateCases.push('completed upkeep');
+}
+{
+  const hour=60*60*1000,timers=clock(),host=backgroundHost(gate({result:freeze({status:'skipped',reason:'recent',lastRun:new Date(timers.now()-hour).toISOString()})}),timers);
+  await host.run('recent');assert.deepEqual(timers.pending(),[86400000-hour],'a recent run waits for the rest of the day');
+  gateCases.push('recent run');
+}
+for(const result of [freeze({status:'failed'}),freeze({status:'skipped',reason:'indexeddb-unavailable'})]){
+  const timers=clock(),host=backgroundHost(gate({result}),timers);
+  await host.run('failure');assert.deepEqual(timers.pending(),[300000],'failed or unavailable upkeep retries after the failure interval');
+  gateCases.push('retry after '+JSON.stringify(result));
+}
+{
+  const host=backgroundHost(gate(),clock());
+  host.install();assert.deepEqual(host.calls.wakes,[],'installing background owners does not wake them');
+  host.wake('ownership');assert.deepEqual(host.calls.wakes,['ownership'],'a wake reaches each installed owner');
+  gateCases.push('owner installation');
+}
+// An app killed while a sync applied changes leaves an interrupted-step
+// journal and its write lease (at most 20 s). Reopened at once, start-up
+// recovery waits for that closed page's lease to end instead of locking the
+// app until a reload; a live owner elsewhere, or a lease that never ends,
+// still leaves recovery to its fail-closed path.
+{
+  const run=async({owner=true,foreignPolls=0}={})=>{
+    let polls=0,waits=0;
+    const timers:Timers=freeze({now:()=>0,setTimeout:(callback:()=>void)=>{waits++;callback();return waits;},clearTimeout:()=>{}});
+    const ended=await backgroundHost(gate(),timers).waitForClosedTabLease(()=>owner,()=>polls++<foreignPolls);return {ended,waits};
+  };
+  assert.deepEqual(await run({foreignPolls:3}),{ended:true,waits:3},'a closed page\'s lease: start-up waits until it ends, then recovers');
+  assert.deepEqual(await run({foreignPolls:0}),{ended:true,waits:0},'no lease: no wait');
+  const stuck=await run({foreignPolls:1000});assert.equal(stuck.ended,false,'a lease that never ends is not waited for forever');assert.equal(stuck.waits,100,'at most 25 s');
+  assert.equal((await run({owner:false,foreignPolls:3})).waits,0,'without control this tab does not wait: recovery reports it');
+  gateCases.push('closed-tab lease wait');
+}
+console.log(JSON.stringify({status:'PASS',suite:'background-maintenance-gates',cases:gateCases.length,gateCases},null,2));

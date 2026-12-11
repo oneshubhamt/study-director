@@ -249,6 +249,323 @@
    "original": "/Lifecycle\\.createJob/u",
    "disposition": "retired",
    "reason": "Presence-only pin on the call spelling. registerJob, discovery, wake and retry behavior in repository-background exercise the lifecycle job it creates."
+  },
+  {
+   "id": "bwc-maintenance-intent-fields",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "durable maintenance intent must carry eligibility, reason and repository generation",
+   "original": "/providerId[\\s\\S]*requestedAt[\\s\\S]*nextEligibleAt[\\s\\S]*reason[\\s\\S]*repositoryScope[\\s\\S]*requestId/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(requestId(after),requestId(before),'rescheduling the request it read keeps that request\\'s identity');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "const requestId=state.newRequest!==true&&expected!==undefined&&previous?.requestId?previous.requestId:input.environment.uuid();",
+     "replace": "const requestId=input.environment.uuid();"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(field(await h.read(DRIVE),'repositoryScope'),'repository-a','a request records the repository it was made for');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "repositoryScope=String(state.repositoryScope??previous?.repositoryScope??'').slice(0,320);",
+     "replace": "repositoryScope='';"
+    }
+   ]
+  },
+  {
+   "id": "bwc-maintenance-intent-current-version",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the ordinary runtime reads only the current maintenance intent",
+   "original": "/Number\\(value\\.version\\)!==4/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "/not canonical/u,'only the current maintenance request version is read');"
+     ],
+     "file": "source/core/host-metadata.ts",
+     "find": "value.format!=='study-director.repository-maintenance-pending'||Number(value.version)!==4",
+     "replace": "value.format!=='study-director.repository-maintenance-pending'||Number(value.version)<1"
+    }
+   ]
+  },
+  {
+   "id": "bwc-maintenance-intent-strict-fenced",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "maintenance mutation must compare requests inside a strict transaction and fail closed on unavailable state",
+   "original": "/function mutate\\([\\s\\S]*input\\.meta\\.transaction[\\s\\S]*handle\\.request\\.onerror[\\s\\S]*outcome='superseded'[\\s\\S]*strict:true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(strictWrites,before+2,'maintenance requests are written and cleared with strict durability');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "{strict:true,abortMessage:'Maintenance intent transaction aborted'}",
+     "replace": "{strict:false,abortMessage:'Maintenance intent transaction aborted'}"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(field(result,'status'),'pending','an older completion cannot retire a request made while it ran');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "if(expected!==undefined&&!same(expected,previous)){outcome='superseded';return;}",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(await h.clear(DRIVE,before),false,'a clear whose read, write or commit fails keeps the request');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "handle.request.onerror=()=>finish(false,handle.request.error||new Error('Maintenance intent could not be read.'));",
+     "replace": "handle.request.onerror=()=>finish(true,true);"
+    }
+   ]
+  },
+  {
+   "id": "bwc-shared-background-gate",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "every background job shares one checked gate: write ownership, start-up, and unresolved browser-data clear",
+   "original": "/function backgroundBlocker[\\s\\S]*authority\\.canMutate\\(\\)[\\s\\S]*authority\\.fullyInitialized\\(\\)[\\s\\S]*storageResetUnresolved\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.blocker(),'awaiting-control','a tab without write ownership runs no background work');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "if(!authority.canMutate())return 'awaiting-control';",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.blocker(),'startup','background work waits until start-up has finished');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "if(!authority.fullyInitialized())return 'startup';",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.blocker(),'storage-reset','housekeeping waits while a browser-data clear is unresolved');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "return housekeeping&&authority.storageResetUnresolved()?'storage-reset':'';",
+     "replace": "return '';"
+    }
+   ]
+  },
+  {
+   "id": "bwc-canonical-maintenance-gate",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "canonical maintenance consumes the shared checked gate",
+   "original": "/isAvailable:\\(\\)=>upkeepBlocker\\(\\{housekeeping:false\\}\\)\\|\\|true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.calls.runs,0,'canonical maintenance does not run in a tab without write ownership');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "isAvailable:()=>upkeepBlocker({housekeeping:false})||true,",
+     "replace": "isAvailable:()=>true,"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.calls.runs,1,'canonical maintenance still runs while a browser-data clear is unresolved');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "isAvailable:()=>upkeepBlocker({housekeeping:false})||true,",
+     "replace": "isAvailable:()=>upkeepBlocker()||true,"
+    }
+   ]
+  },
+  {
+   "id": "bwc-unreadable-foreground-blocks",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "foreground-status probe failures must conservatively block unrelated local background maintenance",
+   "original": "/function ownerBusy[\\s\\S]*catch\\(error\\)[\\s\\S]*return true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.upkeepBlocker(),'foreground-busy','a foreground status that cannot be read holds local upkeep');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "catch(error){diagnostics.capture('maintenance.foreground-status',error,'warn');return true;}",
+     "replace": "catch(error){diagnostics.capture('maintenance.foreground-status',error,'warn');return false;}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-local-work-yields-to-foreground",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "local background work must yield to foreground backup/recovery",
+   "original": "/function foregroundBusy[\\s\\S]*foreground\\.mutation[\\s\\S]*foreground\\.backupController[\\s\\S]*foreground\\.providers/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.upkeepBlocker(),'foreground-busy',`local upkeep yields while ${name} is busy`);"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "||ownerBusy(foreground.mutation,'active')",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.upkeepBlocker(),'foreground-busy',`local upkeep yields while ${name} is busy`);"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "||ownerBusy(foreground.backupController)",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.upkeepBlocker(),'foreground-busy',`local upkeep yields while ${name} is busy`);"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "||ownerBusy(foreground.providers)",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-data-maintenance-diagnostics",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "background data maintenance is traced as data-maintenance in diagnostics",
+   "original": "/diagnostics\\.start\\('data-maintenance'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(host.calls.traces,['data-maintenance'],'each run is traced as data maintenance in diagnostics');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "diagnostics.start('data-maintenance',",
+     "replace": "diagnostics.start('maintenance',"
+    }
+   ]
+  },
+  {
+   "id": "bwc-daily-upkeep-sequence",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "daily upkeep empties expired Recently deleted notes, then sweeps unused attachments",
+   "original": "/status==='completed'[\\s\\S]*data\\.notes\\.purgeExpiredTrash\\(\\)[\\s\\S]*input\\.scheduleAssetMaintenance\\(intervals\\.assetCleanupDelayMs\\)[\\s\\S]*schedule\\(intervals\\.maintenanceMs,'interval'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.equal(host.calls.purges,1,'completed upkeep empties expired Recently deleted notes');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "try{data.notes.purgeExpiredTrash();}catch(error){diagnostics.capture('maintenance.trash',error,'warn');}",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(host.calls.cleanups,[5000],'completed upkeep schedules the unused-attachment sweep');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "input.scheduleAssetMaintenance(intervals.assetCleanupDelayMs);schedule(intervals.maintenanceMs,'interval');",
+     "replace": "schedule(intervals.maintenanceMs,'interval');"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(timers.pending(),[86400000],'the next daily upkeep is a day later');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "input.scheduleAssetMaintenance(intervals.assetCleanupDelayMs);schedule(intervals.maintenanceMs,'interval');",
+     "replace": "input.scheduleAssetMaintenance(intervals.assetCleanupDelayMs);schedule(intervals.failureRetryMs,'interval');"
+    }
+   ]
+  },
+  {
+   "id": "bwc-maintenance-stays-live",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "canonical data maintenance remains live across long-running sessions and transient failures",
+   "original": "/reason==='recent'[\\s\\S]*lastRun\\+intervals\\.maintenanceMs[\\s\\S]*status==='failed'\\|\\|reason==='indexeddb-unavailable'[\\s\\S]*intervals\\.failureRetryMs/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(timers.pending(),[86400000-hour],'a recent run waits for the rest of the day');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "Math.max(1000,lastRun+intervals.maintenanceMs-environment.now()):intervals.maintenanceMs;",
+     "replace": "intervals.maintenanceMs:intervals.maintenanceMs;"
+    },
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(timers.pending(),[300000],'failed or unavailable upkeep retries after the failure interval');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "status=String(raw.status||'failed'),reason='reason' in raw",
+     "replace": "status=raw.status==='failed'?'completed':String(raw.status||'failed'),reason='reason' in raw"
+    }
+   ]
+  },
+  {
+   "id": "bwc-install-registers-without-wake",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the checked owner exposes registration without inventing a wake",
+   "original": "/function install\\(\\)\\s*\\{\\s*installOwners\\(\\);return true;\\s*\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/managed-provider-backup-pending.mts",
+     "assertions": [
+      "assert.deepEqual(host.calls.wakes,[],'installing background owners does not wake them');"
+     ],
+     "file": "source/core/backup-maintenance-host.ts",
+     "find": "function install():boolean{installOwners();return true;}",
+     "replace": "function install():boolean{installOwners();group.wake('install');return true;}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-maintenance-owner-group-present",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the maintenance host builds its owner group with lifecycle.createGroup",
+   "original": "/lifecycle\\.createGroup/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin. Owner installation and wake (managed-provider-backup-pending: 'a wake reaches each installed owner') run through the group it creates."
   }
  ]
 }

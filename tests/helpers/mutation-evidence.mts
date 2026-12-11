@@ -16,8 +16,9 @@ export function classify(result:ChildOutcome,expected:{file:string;lines:readonl
   if(result.status!==1||!result.evidence)return 'setup-failure';
   const {name,code,stack}=result.evidence;
   if(name!=='AssertionError'||code!=='ERR_ASSERTION')return 'setup-failure';
-  // Require the first assertion frame, not an arbitrary caller somewhere below it.
-  const frame=stack.split('\n').find(line=>/^\s+at /u.test(line));
+  // Require the first assertion frame outside Node's own internals (a failed
+  // assert.rejects reports from the task queue first), not an arbitrary caller below it.
+  const frame=stack.split('\n').find(line=>/^\s+at /u.test(line)&&!/[( ]node:/u.test(line));
   const location=frame?.match(/(file:\/\/\S+):(\d+):(\d+)\)?$/u);
   const intended=location?.[1]===pathToFileURL(expected.file).href&&expected.lines.includes(Number(location?.[2]));
   return !control&&intended?'killed':'unrelated-failure';

@@ -395,7 +395,9 @@ function runMutation(mutation:Mutation,anchors:readonly string[],timeout=240000)
 const requested=process.argv.slice(2);
 if(requested.includes('--probe')){
   if(requested.length!==1)throw new Error('--probe must be used alone.');
-  const test='tests/unit/app/canonical.mts',canonical=mutations[0]!;
+  // Calibrate on a fixed, well-understood mutant, chosen by id so registry order cannot change it.
+  const test='tests/unit/app/canonical.mts',canonical=mutations.find(mutation=>mutation.id==='canonical-sorts-object-keys');
+  if(!canonical)throw new Error('The calibration mutant canonical-sorts-object-keys is missing.');
   const anchor=witnesses[canonical.id]!;
   const importLine="import assert from 'node:assert/strict';";
   const probe=(id:string,replace:string,expected:MutationOutcome,timeout?:number)=>{
