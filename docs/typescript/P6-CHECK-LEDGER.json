@@ -1433,6 +1433,236 @@
      "replace": "assert:(_options?:AuthorityOptions)=>true"
     }
    ]
+  },
+  {
+   "id": "bwc-attachment-integrity-upkeep-gate",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "attachment verification does not run while the shared upkeep gate is closed",
+   "original": "/isAvailable:\\(\\)=>input\\.background\\.upkeepBlocker\\(\\)\\|\\|\\(storage\\.supported\\(\\)\\?true:'storage-unavailable'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/attachment-integrity-audit.mts",
+     "assertions": [
+      "assert.equal(audits,0,'attachment verification waits while the shared upkeep gate is closed');"
+     ],
+     "file": "source/core/backup-integrity-host.ts",
+     "find": "isAvailable:()=>input.background.upkeepBlocker()||(storage.supported()?true:'storage-unavailable')",
+     "replace": "isAvailable:()=>(storage.supported()?true:'storage-unavailable')"
+    }
+   ]
+  },
+  {
+   "id": "bwc-repository-integrity-background-gate",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "repository integrity reports the shared background gate as its availability",
+   "original": "/isAvailable:\\([^)]*\\)=>input\\.background\\.backgroundBlocker\\(\\)\\|\\|true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/attachment-integrity-audit.mts",
+     "assertions": [
+      "assert.equal(method(repositoryHooks,'isAvailable')('google-drive'),'awaiting-control','repository integrity reports the shared background gate');"
+     ],
+     "file": "source/core/backup-integrity-host.ts",
+     "find": "isAvailable:(_id:string)=>input.background.backgroundBlocker()||true",
+     "replace": "isAvailable:(_id:string)=>true"
+    }
+   ]
+  },
+  {
+   "id": "bwc-attachment-integrity-trace",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "an attachment verification run is traced as attachment-integrity",
+   "original": "/diagnostics\\.start\\('attachment-integrity'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/attachment-integrity-audit.mts",
+     "assertions": [
+      "assert.ok(started.includes('attachment-integrity'),'the run is traced as attachment-integrity');"
+     ],
+     "file": "source/core/backup-integrity-host.ts",
+     "find": "diagnostics.start('attachment-integrity'",
+     "replace": "diagnostics.start('attachment-check'"
+    }
+   ]
+  },
+  {
+   "id": "bwc-import-hold-excludes-automatic-sync",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a file import holds every provider's background work, while an admitted automatic sync import is preemptible and does not hold it",
+   "original": "/function beginImport\\(\\{backgroundPreemptible=false,assertOrigin\\}\\s*=\\{\\}\\)[\\s\\S]*backgroundPreemptible:backgroundPreemptible===true[\\s\\S]*importHoldsBackground:!!activeImportOperation&&!activeImportOperation\\.backgroundPreemptible/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/backup-persistence.mjs",
+     "assertions": [
+      "assert.equal(runtime.controller.status().importHoldsBackground,holds,backgroundPreemptible?'an automatic sync import does not hold background work':'a file import holds background work');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "backgroundPreemptible:backgroundPreemptible===true",
+     "replace": "backgroundPreemptible:false"
+    },
+    {
+     "test": "tests/integration/backup/backup-persistence.mjs",
+     "assertions": [
+      "assert.equal(runtime.controller.status().importHoldsBackground,holds,backgroundPreemptible?'an automatic sync import does not hold background work':'a file import holds background work');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "importHoldsBackground:!!activeImportOperation&&!activeImportOperation.backgroundPreemptible",
+     "replace": "importHoldsBackground:!!activeImportOperation"
+    }
+   ]
+  },
+  {
+   "id": "bwc-no-inline-automatic-policy",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "app.html no longer builds the automatic backup policy inline",
+   "original": "/configureAutomaticBackup\\(Object\\.freeze\\s*\\(\\{covered:/u",
+   "disposition": "retired",
+   "reason": "Ban on a retired inline form. The policy now lives in the readiness owner (witnessed by bwc-automatic-policy-in-readiness) and the host composes it through that owner (kept structural check)."
+  },
+  {
+   "id": "bwc-no-device-maintenance-cadence",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the Device Folder keeps no private maintenance retry table",
+   "original": "/MAINTENANCE_(?:CATCHUP|GRACE|BLOCKED|ERROR|CONTENTION)_RETRY_MS/u",
+   "disposition": "retired",
+   "reason": "Ban on retired constant names. Maintenance retry timing belongs to repository-background, whose maintenance cases in repository-background and managed-provider-backup-pending witness it."
+  },
+  {
+   "id": "bwc-no-drive-maintenance-cadence",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the provider keeps no private maintenance retry table",
+   "original": "/PROVIDER_MAINTENANCE_(?:CATCHUP|GRACE|BLOCKED|ERROR|CONTENTION)_RETRY_MS/u",
+   "disposition": "retired",
+   "reason": "Ban on retired constant names; maintenance timing is repository-background's (see bwc-no-device-maintenance-cadence)."
+  },
+  {
+   "id": "bwc-no-fixed-integrity-slots",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the integrity record has no fixed device and Drive slots",
+   "original": "/INTEGRITY_TARGETS/u",
+   "disposition": "retired",
+   "reason": "Ban on a retired name. Integrity state is per target, witnessed by repository-integrity-state."
+  },
+  {
+   "id": "bwc-no-foreground-polling",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "no upkeep job polls for the foreground",
+   "original": "/schedule\\w*\\((?:15000|ATTACHMENT_INTEGRITY_RETRY_MS),'foreground-busy'\\)/u",
+   "disposition": "retired",
+   "reason": "Ban on a retired polling form. Upkeep waits on the shared gates instead (bwc-shared-background-gate, bwc-attachment-integrity-upkeep-gate)."
+  },
+  {
+   "id": "bwc-no-private-job-gates",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "no background job keeps its own start-up or ownership check",
+   "original": "/isAvailable:\\(\\)=>(?:!StartupLifecycle|appCanMutate\\(\\))/u",
+   "disposition": "retired",
+   "reason": "Ban on retired forms. Jobs consult the shared background gate (bwc-shared-background-gate, bwc-repository-integrity-background-gate)."
+  },
+  {
+   "id": "bwc-no-host-integrity-wrappers",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the retired host integrity wrappers are gone",
+   "original": "/REPOSITORY_INTEGRITY_POLICY|repositoryIntegrityTargetDue|scheduleRepositoryIntegrityScrub|runDeviceRepositoryIntegrityScrub/u",
+   "disposition": "retired",
+   "reason": "Ban on retired names; integrity scheduling is the coordinator's and the integrity host's."
+  },
+  {
+   "id": "bwc-no-retired-provider-handoffs",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the provider keeps no retired handoff or transfer-deadline code",
+   "original": "/Background\\.integrity|PROVIDER_CONVERGENCE_BUDGET|backgroundAfter|convergenceAfter|resumePendingProviderBackup/u",
+   "disposition": "retired",
+   "reason": "Ban on retired names; convergence scheduling is witnessed by automatic-provider-backup."
+  },
+  {
+   "id": "bwc-no-host-job-timers",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "app.html keeps no timers of its own for maintenance or attachment integrity",
+   "original": "/dataMaintenanceTimer|attachmentIntegrityTimer|attachmentIntegrityRunning|attachmentIntegrityAwaitingControl|attachmentMaintenanceDailyTimer/u",
+   "disposition": "retired",
+   "reason": "Ban on retired names; those jobs run under the lifecycle (data-maintenance, attachment-integrity-audit)."
+  },
+  {
+   "id": "bwc-no-device-automatic-timers",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the Device Folder keeps no automatic deadlines or blockers of its own",
+   "original": "/scheduledUrgent|scheduledRetry|automaticRetryPaused/u",
+   "disposition": "retired",
+   "reason": "Ban on retired names; automatic cadence is the engine's per-location job (device-backup cadence cases)."
+  },
+  {
+   "id": "bwc-no-host-provider-policy",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "app.html does not call provider change or flush policy directly",
+   "original": "/BackupProviderRuntime\\?\\.noteChange\\(|Promise\\.allSettled\\(\\[BackupProviderRuntime\\.flushAutomatic/u",
+   "disposition": "retired",
+   "reason": "Ban on retired forms; the maintenance owner's bridge holds that policy (executed by no-backup-location) and the host bridges are kept structural checks."
+  },
+  {
+   "id": "bwc-no-host-background-group",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the retired BackgroundOperations group is gone",
+   "original": "/\\bBackgroundOperations\\b/u",
+   "disposition": "retired",
+   "reason": "Ban on a retired name; background owners install through the maintenance owner (bwc-install-registers-without-wake)."
+  },
+  {
+   "id": "bwc-narrow-background-port",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "backup passes the provider a narrow repository-background port",
+   "original": "/const RepositoryBackgroundProviderPort\\s*=freeze\\s*\\(\\s*\\{[\\s\\S]*format:RepositoryBackgroundModule\\s*\\.format[\\s\\S]*createCoordinator:RepositoryBackgroundModule\\s*\\.createCoordinator[\\s\\S]*maintenanceActionable:RepositoryBackgroundModule\\s*\\.maintenanceActionable[\\s\\S]*background:RepositoryBackgroundProviderPort/u",
+   "disposition": "retired",
+   "reason": "The provider validates that port exactly at construction (exactObject: \"repository-background dependency is incomplete, mutable, or contains unexpected fields\"), so passing anything wider fails every backup test at load; the port is enforced by construction."
+  },
+  {
+   "id": "bwc-convergence-job-registered",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the provider registers a convergence job",
+   "original": "/background\\.registerJob\\('convergence'/u",
+   "disposition": "retired",
+   "reason": "Presence pin. Every automatic-provider-backup and pending-provider-recovery scenario runs through that job, so a missing registration fails them."
+  },
+  {
+   "id": "bwc-convergence-trace",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a convergence run is traced as provider-convergence with its trigger",
+   "original": "/OperationDiagnostics\\s*\\.start\\s*\\('provider-convergence'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.ok(triggered(t,'automatic'),'ordinary cadence must retain its automatic trigger');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "return freeze({status:'deferred',reason:'background-busy'});}\n        traceId=OperationDiagnostics.start('provider-convergence'",
+     "replace": "return freeze({status:'deferred',reason:'background-busy'});}\n        traceId=OperationDiagnostics.start('provider-run'"
+    }
+   ]
   }
  ]
 }

@@ -119,6 +119,38 @@ const integrityLifecycle=registeredExports(integrityContext,'operation-lifecycle
     provider:Object.freeze({backgroundStatus:()=>[],locationStatus:()=>null,repositoryScope:async()=>'',requestIntegrity:()=>false}),continuation:Object.freeze({verify:async()=>{throw new Error('unused');}}),normalizeContinuation:()=>null,unsafe:Object.freeze({mutation:()=>false,attachmentIngest:()=>false}),storageHealth:Object.freeze({markError(){},markOk(){}}),invalidateAttachmentLibrary(){},diagnostics:Object.freeze({capture(){},start:()=>'',mark(){},finish(){},fail(){}}),document:{getElementById:()=>null,createElement:()=>({})},environment:Object.freeze({now:()=>clock.now(),nowIso:()=>new clock.Date().toISOString(),uuid:()=> '00000000-0000-0000-0000-000000000001',setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout}),limits:Object.freeze({attachmentIntervalMs:1,attachmentRetryMs:1,repositoryBatchObjects:1,repositoryBatchBytes:1})
   })),/owned by host/,'attachment integrity must reject a backup-owned metadata capability instead of degrading into an unavailable warning');
 }
+// Attachment verification waits on the shared upkeep gate and repository
+// integrity on the shared background gate; a run is traced as attachment-integrity.
+{
+  const clock=createFakeClock(),gates={upkeep:'storage-reset',background:'awaiting-control'},started:string[]=[];let audits=0;
+  const persisted={version:2,checkedAt:'',attemptedAt:'',lastOutcome:'completed',progress:null,issues:[]};
+  const controller=method(integrityHost,'createController')(Object.freeze({
+    lifecycle:integrityLifecycle,metadata:Object.freeze({attachment:{owner:'host',read:async()=>persisted,write:async(_name:string,_value:unknown,options:{assertOrigin:()=>void})=>{options.assertOrigin();}},repository:{owner:'backup',read:async()=>null,transaction:async()=>{throw new Error('unused');}}}),
+    attachmentMetadataName:'integrity',repositoryMetadataName:'repository-integrity',
+    storage:Object.freeze({supported:()=>true,shallowAudit:async()=>{audits++;return {status:'completed',complete:true,checked:0,issues:[],progress:null};}}),
+    references:Object.freeze({sources:async()=>new Set<string>()}),validAttachmentId:()=>true,data:Object.freeze({datasetRevision:async()=>1}),referenceRevision:()=>0,
+    authority:Object.freeze({canMutate:()=>true,revision:()=>1}),
+    background:Object.freeze({upkeepBlocker:()=>gates.upkeep,backgroundBlocker:()=>gates.background,foregroundBusy:()=>false}),
+    backgroundTasks:Object.freeze({yieldTask:async()=>{},budget:()=>()=>false}),
+    provider:Object.freeze({backgroundStatus:()=>[],locationStatus:()=>null,repositoryScope:async()=>'',requestIntegrity:()=>false}),
+    continuation:Object.freeze({verify:async()=>{throw new Error('unused');}}),normalizeContinuation:()=>null,
+    unsafe:Object.freeze({mutation:()=>false,attachmentIngest:()=>false}),storageHealth:Object.freeze({markError(){},markOk(){}}),invalidateAttachmentLibrary(){},
+    diagnostics:Object.freeze({capture(){},start:(name:string)=>{started.push(name);return 'trace';},mark(){},finish(){},fail(){}}),
+    document:{getElementById:()=>null,createElement:()=>({})},
+    environment:Object.freeze({now:()=>clock.now(),nowIso:()=>new clock.Date().toISOString(),uuid:()=> '00000000-0000-0000-0000-000000000001',setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout}),
+    limits:Object.freeze({attachmentIntervalMs:24*60*60*1000,attachmentRetryMs:10*60*1000,repositoryBatchObjects:4,repositoryBatchBytes:256*1024*1024})
+  }));
+  const repositoryHooks=field(controller,'repositoryHooks'),job=field(controller,'attachmentJob');
+  assert.equal(method(repositoryHooks,'isAvailable')('google-drive'),'awaiting-control','repository integrity reports the shared background gate');
+  gates.background='';assert.equal(method(repositoryHooks,'isAvailable')('google-drive'),true,'and runs once it opens');
+  await method(controller,'installAttachment')();method(job,'clear')();
+  await method(job,'run')('test');
+  assert.equal(audits,0,'attachment verification waits while the shared upkeep gate is closed');
+  gates.upkeep='';await method(job,'run')('test');
+  assert.equal(audits,1,'and verifies once it opens');
+  assert.ok(started.includes('attachment-integrity'),'the run is traced as attachment-integrity');
+  method(job,'dispose')();
+}
 for(const failure of ['read','write','retired-scan','retired-write']){
   const clock=createFakeClock();let cleared=0,writes=0,failRead=false,failWrite=false,epoch=1;
   let persisted:unknown={version:2,checkedAt:'',attemptedAt:'',lastOutcome:'completed',progress:null,issues:[{id:'asset-good',kind:'size-mismatch'}]};

@@ -378,6 +378,13 @@ assert.equal(cancellationFailure.code,'STUDY_DIRECTOR_IMPORT_CANCELLED');
 assert.equal(cancellationFailure.studyDirectorCommittedDescription,'');
 assert.match(cancellationFailure.studyDirectorRollbackDescription,/rolled back from the verified safety copy/u);
 assert.equal(runtime.controller.status().importActive,false);
+// A file import holds every provider's background work; an admitted automatic sync is
+// preemptible, so it does not hold background work and cancel itself.
+for(const [backgroundPreemptible,holds] of [[false,true],[true,false]]){
+  const operation=runtime.controller.beginImport({backgroundPreemptible});
+  try{assert.equal(runtime.controller.status().importHoldsBackground,holds,backgroundPreemptible?'an automatic sync import does not hold background work':'a file import holds background work');}
+  finally{runtime.controller.finishImport(operation);}
+}
 restoring=false;
 
 // A failure after a committed daily-record write automatically replays the verified rollback journal.
