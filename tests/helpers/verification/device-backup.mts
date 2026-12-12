@@ -110,6 +110,24 @@ await test('a folder that already holds backups is not published to on choose; t
   w.change();await w.tick(21*MINUTE);assert.equal(w.published.length,1,'this device backs up from its next change');assert.equal((await w.commits(folder)).length,2);
 });
 
+await test('a stored folder is prepared in the background only once the shared gate opens',async()=>{
+  const w=world(),folder=w.directory();w.store(folder,'2026-10-06T07:00:00.000Z');w.setBlocker('storage-reset');
+  await w.controller.install();await w.settle();await w.tick(MINUTE);
+  assert.deepEqual([folder.names(),w.controller.status()['repositoryName']],[[],''],'nothing is written to the folder while background work is held');
+  w.setBlocker('');w.controller.wake();await w.settle();await w.tick(MINUTE);
+  assert.equal(w.controller.status()['repositoryName'],'Study Director - QA - Test Device','the folder is prepared once the gate opens');
+});
+
+await test('only the writing tab prepares the folder, under the profile lock',async()=>{
+  let held=0;const counting=async(work:()=>unknown)=>{held++;return work();};
+  const w=world({lock:counting}),folder=w.directory();w.store(folder,'2026-10-06T07:00:00.000Z');w.setCanMutate(false);
+  await w.controller.install();await w.settle();
+  assert.equal(await w.controller.backupNow(),false,'a reading tab does not prepare the folder');
+  assert.deepEqual(folder.names(),[],'and writes nothing to it');
+  w.setCanMutate(true);assert.equal(await w.controller.backupNow(),true,'the writing tab prepares it and backs up');
+  assert.equal(held,1,'preparation runs under the profile lock');
+});
+
 await test('a stored folder found on start backs up waiting changes only while local data is present',async()=>{
   const w=world(),folder=w.directory();w.store(folder,'2026-10-06T07:00:00.000Z');w.setLocalEmpty(true);
   // The backup folder inside it is settled just after start, in the background.

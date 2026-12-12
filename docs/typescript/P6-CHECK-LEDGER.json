@@ -1263,6 +1263,176 @@
    "original": "/function createProviderBackgroundBridge\\(/u",
    "disposition": "retired",
    "reason": "Presence-only pin. no-backup-location builds the bridge through the maintenance module and exercises its change, flush and waiting behaviour, so a missing factory fails there; keeping that policy out of app.html is the separate host ban."
+  },
+  {
+   "id": "bwc-device-prepare-waits-gate",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a stored Device Folder is prepared in the background only once the shared background gate opens",
+   "original": "/function prepareInBackground\\(\\)\\{[\\s\\S]{0,400}environment\\.backgroundBlocker\\(\\)[\\s\\S]{0,120}if\\(blocked\\)return;/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.deepEqual([folder.names(),w.controller.status()['repositoryName']],[[],''],'nothing is written to the folder while background work is held');"
+     ],
+     "file": "source/core/device-backup.ts",
+     "find": "      if(blocked)return;\n      prepareRepository().catch(prepareFailed);",
+     "replace": "      prepareRepository().catch(prepareFailed);"
+    }
+   ]
+  },
+  {
+   "id": "bwc-device-prepare-writer-lock",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "only the writing tab prepares the Device Folder, and it does so under the profile lock",
+   "original": "/function prepareRepository\\(\\{choose=false\\}\\s*=\\{\\}\\)\\s*\\{[\\s\\S]{0,200}if\\(!environment\\.canMutate\\(\\)\\)return Promise\\.reject[\\s\\S]{0,240}preparing=environment\\.withLock\\(/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.deepEqual(folder.names(),[],'and writes nothing to it');"
+     ],
+     "file": "source/core/device-backup.ts",
+     "find": "if(!environment.canMutate())return Promise.reject(Object.assign(new Error('Another tab is writing; it prepares the backup folder.'),{name:'AbortError'}));",
+     "replace": ""
+    },
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.equal(held,1,'preparation runs under the profile lock');"
+     ],
+     "file": "source/core/device-backup.ts",
+     "find": "preparing=environment.withLock(async()=>{",
+     "replace": "preparing=Promise.resolve().then(async()=>{"
+    }
+   ]
+  },
+  {
+   "id": "bwc-cleanup-propagates-control",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "shared repository cleanup hands foreground cancellation and a reached work budget back to its caller instead of reporting blocked repository state",
+   "original": "/function rethrowCleanupControl[\\s\\S]*AbortError[\\s\\S]*_MAINTENANCE_BUDGET[\\s\\S]*catch\\(error\\)\\{rethrowCleanupControl\\(error\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-retention.mts",
+     "assertions": [
+      "assert.rejects(repository.cleanup({checkpoints:protectedGcRows,now:retentionNow,invalidCount:0,ignoredCount:0,deleteCheckpoint:async()=>true,listObjects:async()=>{throw cleanupAbort;},deleteObject:async()=>true}),error=>error===cleanupAbort,'shared cleanup must propagate foreground cancellation instead of converting it into blocked repository state');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "if(error&&fields(error)['name']==='AbortError'||/_MAINTENANCE_BUDGET$/u.test(code))throw error;",
+     "replace": "if(/_MAINTENANCE_BUDGET$/u.test(code))throw error;"
+    },
+    {
+     "test": "tests/helpers/verification/repository-retention.mts",
+     "assertions": [
+      "assert.rejects(repository.cleanup({checkpoints:protectedGcRows,now:retentionNow,invalidCount:0,ignoredCount:0,deleteCheckpoint:async()=>true,listObjects:async()=>{throw cleanupBudget;},deleteObject:async()=>true}),error=>error===cleanupBudget,'shared cleanup must hand a reached work budget back to its scheduler instead of reporting blocked repository state');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "if(error&&fields(error)['name']==='AbortError'||/_MAINTENANCE_BUDGET$/u.test(code))throw error;",
+     "replace": "if(error&&fields(error)['name']==='AbortError')throw error;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-combine-rebases-acceleration",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a managed Combine that changed data rebases backup preparation metadata before later publication",
+   "original": "/if\\s*\\(changed\\s*\\)await rebaseRepositoryPreparationAcceleration\\s*\\('combine'\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.equal(preparationRebaseCalls,1,'Successful managed Combine must atomically rebase backup acceleration metadata before later publication.');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "if(changed)await rebaseRepositoryPreparationAcceleration('combine');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-replace-rebases-acceleration",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a managed Replace rebases backup preparation metadata before reporting success",
+   "original": "/await rebaseRepositoryPreparationAcceleration\\s*\\('replace'\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.equal(preparationRebaseCalls,rebasesBeforeExact+1,'Successful managed Replace must atomically rebase backup acceleration metadata before reporting success.');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "await rebaseRepositoryPreparationAcceleration('replace');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-renewal-failure-keeps-durable-lease",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "when only the local lease mirror fails to renew, the active operation aborts but keeps the proven durable lease for rollback. The origin and expiry conditions on that branch are defensive: a lost origin returns before the mirror write, and an expired proof throws earlier",
+   "original": "/async function refreshAuthority[\\s\\S]*?durableAcquire\\(state,true\\)[\\s\\S]*?state\\.expiresAt=proof\\.expiresAt;[\\s\\S]*?writeLease\\(state\\)[\\s\\S]*?loseAuthority\\(state,error,\\{durableProtected:originCurrent\\(state\\)&&state\\.expiresAt>nowMs\\(\\)\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/mutation-coordinator.mts",
+     "assertions": [
+      "assert.equal(required(holder.authority).status().durableProtected,true,'durable lease must remain the strongest proven authority after local mirror failure');"
+     ],
+     "file": "source/core/mutation-coordinator.ts",
+     "find": "loseAuthority(state,error,{durableProtected:originCurrent(state)&&state.expiresAt>nowMs()})",
+     "replace": "loseAuthority(state,error,{durableProtected:false})"
+    }
+   ]
+  },
+  {
+   "id": "bwc-destructive-callers-opt-in-durable",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "an operation's assertion fails once authority is lost, unless the caller explicitly opts into rollback under the durable lease",
+   "original": "/function assertOperation\\(state\\s*,\\s*options\\s*=\\{\\}\\)[\\s\\S]*?checkProtection\\(state\\);[\\s\\S]*?if\\(options\\.allowDurableProtected&&error\\.durableProtected\\)return true;throw error/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/mutation-coordinator.mts",
+     "assertions": [
+      "assert.throws(()=>required(holder.authority).assert(),(error:unknown)=>field(error,'code')==='STUDY_DIRECTOR_MUTATION_AUTHORITY_LOST');"
+     ],
+     "file": "source/core/mutation-coordinator.ts",
+     "find": "if(options.allowDurableProtected&&error.durableProtected)return true;throw error",
+     "replace": "if(error.durableProtected)return true;throw error"
+    }
+   ]
+  },
+  {
+   "id": "bwc-assertion-bound-to-reservation",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the assertion handed to an operation checks that operation's own reservation",
+   "original": "/assert:\\s*\\(options\\s*\\)\\s*=>assertOperation\\(state,options\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/mutation-coordinator.mts",
+     "assertions": [
+      "assert.throws(()=>required(holder.authority).assert(),(error:unknown)=>field(error,'code')==='STUDY_DIRECTOR_MUTATION_AUTHORITY_LOST');"
+     ],
+     "file": "source/core/mutation-coordinator.ts",
+     "find": "assert:(options?:AuthorityOptions)=>assertOperation(state,options)",
+     "replace": "assert:(_options?:AuthorityOptions)=>true"
+    }
+   ]
   }
  ]
 }

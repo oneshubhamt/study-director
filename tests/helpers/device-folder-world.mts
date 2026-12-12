@@ -48,7 +48,7 @@ export function createDeviceFolderWorld({start='2026-10-06T08:00:00.000Z',suppor
   let owner:Readonly<Owner>=freeze({profile,scope:'',device,name}),repositoryChoice:(rows:FolderChoice[])=>unknown=rows=>required(rows[0]).name;const repositoryChoices:FolderChoice[][]=[];
   const clock=createFakeClock(start),clockNow=()=>clock.now(),notices:unknown[]=[],published:Readonly<{checkpointId:string;sourceRevision:string;role:string;at:number}>[]=[],verified=new Map<string,Readonly<{at:string;sourceRevision:string}>>(),settingsStore=new Map<string,unknown>(),rendered:unknown[]=[],captures:Readonly<{scope:string;message:string}>[]=[];
   const captureOrigin=()=>{const revision=ownerRevision;return ()=>{if(!canMutate||ownerRevision!==revision)throw new Error('QA removal origin changed');};};
-  let current=new clock.Date(clock.now()-MINUTE).toISOString(),localEmpty=false,canMutate=true,ownerRevision=0,pickerResult:unknown=null,pickerCalls=0,sequence=0,durablePending:unknown=null,registeredProvider:unknown=null;
+  let blocker='',current=new clock.Date(clock.now()-MINUTE).toISOString(),localEmpty=false,canMutate=true,ownerRevision=0,pickerResult:unknown=null,pickerCalls=0,sequence=0,durablePending:unknown=null,registeredProvider:unknown=null;
   const context={Object,Symbol,TypeError,Error,Date:clock.Date,AbortController,Blob,File,Promise,Map,Set,WeakMap,TextEncoder,Uint8Array,JSON,Math,Number,String,Array,console,crypto:webcrypto,setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout,DOMException};
   Reflect.set(context,'globalThis',context);vm.createContext(context);
   for(const name of ['internal','operation-lifecycle','repository-policy','repository-background','managed-repository','backup-provider','backup-recovery-host','notice-coordinator','backup-presentation','device-folder-storage','device-backup','backup-actions-host','host-metadata'])vm.runInContext(readCoreScript(name),context,{filename:coreScriptPath(name)});
@@ -117,7 +117,7 @@ export function createDeviceFolderWorld({start='2026-10-06T08:00:00.000Z',suppor
     module:module('device-backup'),storageModule:module('device-folder-storage'),
     configuration:freeze({metadataKey:'deviceFolder',pickerId:'study-director-device-backup',settingsTimeoutMs:10*1000}),
     engine:freeze({backup:(id:string)=>method(runtime,'backup')(id),cancelForeground:(reason:unknown,id:string)=>method(runtime,'cancelForeground')(reason,id),disconnect:(id:string)=>method(runtime,'disconnect')(id),forget:(id:string)=>method(runtime,'forget')(id),locationStatus:(id:string)=>method(runtime,'locationStatus')(id),register:(config:unknown)=>{registeredProvider=config;return method(runtime,'register')(config);},subscribeStatus:(listener:unknown)=>method(runtime,'subscribeStatus')(listener)}),
-    environment:freeze({backgroundBlocker:()=>canMutate?'':'awaiting-control',canMutate:()=>canMutate,clearTimeout:clock.clearTimeout,setTimeout:clock.setTimeout,showDirectoryPicker,withLock:lock}),
+    environment:freeze({backgroundBlocker:()=>blocker||(canMutate?'':'awaiting-control'),canMutate:()=>canMutate,clearTimeout:clock.clearTimeout,setTimeout:clock.setTimeout,showDirectoryPicker,withLock:lock}),
     hooks:freeze({capture:(scope:string,error:unknown)=>captures.push(freeze({scope,message:errorText(error)})),chooseRepository:async (raw:unknown)=>{const rows=recordChoices(raw);repositoryChoices.push([...rows]);return repositoryChoice(rows);},render:(state:unknown)=>rendered.push(state),repositoryOwner:()=>owner,sourceRevision:()=>current,verifiedAt:()=>verified.get('device-folder')?.at||''}),
     presentation,
     settings:freeze({read:async (key:string)=>settingsStore.get(key)||null,write:async(key:string,value:unknown)=>{if(!method(validators,'deviceFolder')(value,{key}))throw new Error(`appMeta ${key} value is not canonical.`);settingsStore.set(key,value);return true;},remove:async (key:string)=>{settingsStore.delete(key);return true;}}),
@@ -167,6 +167,8 @@ export function createDeviceFolderWorld({start='2026-10-06T08:00:00.000Z',suppor
     nextObjectName:async()=>'obj_'+(await sha256(new Blob([current]))).slice(0,32)+'.sdobject',
     choose:(value:unknown)=>{pickerResult=value;if(typeof field(value,'useClock')==='function')method(value,'useClock')(clockNow);},
     change:(urgent=false)=>{current=new clock.Date(clock.now()).toISOString();method(runtime,'noteChange')({urgent});},
+    // A shared background gate other than ownership (a storage reset, an update).
+    setBlocker:(value:string)=>{blocker=value;},
     setLocalEmpty:(value:boolean)=>{localEmpty=value;},setCanMutate:(value:boolean)=>{if(canMutate!==value)ownerRevision++;canMutate=value;},captureOrigin,
     store:(handle:MemoryFolder,baseline='')=>settingsStore.set('deviceFolder',{format:'study-director.device-folder-settings',version:4,directoryHandle:handle,baseline}),
     // The message the Device Folder row's inline note shows.

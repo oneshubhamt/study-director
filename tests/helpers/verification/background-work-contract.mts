@@ -37,12 +37,9 @@ assert.doesNotMatch(device,/createMaintenanceScheduler|createIntegrityScheduler|
 // The Device Folder's own folder (made, claimed or moved from the old single
 // folder) is written only by the writing tab, behind the shared gate and one
 // tab at a time.
-assert.match(device,/function prepareInBackground\(\)\{[\s\S]{0,400}environment\.backgroundBlocker\(\)[\s\S]{0,120}if\(blocked\)return;/u,'Device Folder preparation in the background waits for the shared gate');
-assert.match(device,/function prepareRepository\(\{choose=false\}\s*=\{\}\)\s*\{[\s\S]{0,200}if\(!environment\.canMutate\(\)\)return Promise\.reject[\s\S]{0,240}preparing=environment\.withLock\(/u,'only the writing tab prepares the folder, under a lock');
 assert.match(app,/backgroundBlocker:\(\)=>backgroundBlocker\(\),canMutate:\(\)=>appCanMutate\(\)[\s\S]{0,1400}withLock:work=>navigator\.locks\?\.request\?navigator\.locks\.request\(ProfileScope\.scoped\('study-director-device-folder-prepare'\)/u,'the app hands the Device Folder the shared gate and a profile-scoped Web Lock');
 assert.match(app,/Object\.freeze\s*\(\['device-folder',Object\.freeze\s*\(\{wake:\(\)=>DeviceBackup\?\.wake\(\)\|\|false\}\)\s*\]\s*\),\s*Object\.freeze\s*\(\['backup-locations'/u,'the folder is prepared when the gate opens, before the backup locations wake');
 assert.match(provider,/providerMaintenanceScheduler\(selected\)\?\.adopt\(cleanup,\{trigger:'safety-removal',pending:servicedPending\}/u,'Drive cleanup performed outside the scheduler must return through the shared maintenance state machine');
-assert.match(managedRepository,/function rethrowCleanupControl[\s\S]*AbortError[\s\S]*_MAINTENANCE_BUDGET[\s\S]*catch\(error\)\{rethrowCleanupControl\(error\)/u,'shared repository cleanup must propagate cancellation/work-budget control flow instead of misclassifying it as corruption');
 
 // One ownership/pre-emption model; local executors retain only their transport/cadence work.
 assert.match(provider,/async function createProtectedSafety\(id\s*,purpose='before-clear-library',options\s*=\{\}\)[\s\S]*beginForeground\(selected[\s\S]*await foreground\.settled[\s\S]*saveRepositoryProvider/u,'Before Clear Library safety must reserve foreground ownership and settle background work before repository work');
@@ -66,15 +63,10 @@ assert.match(provider,/OperationDiagnostics\s*\.start\s*\('provider-integrity'[\
 assert.match(provider,/OperationDiagnostics\s*\.start\s*\('provider-convergence'/u);
 assert.match(app,/configuration:Object\.freeze\s*\(\{release:APP_VERSION,limit:20\}\)/u,'diagnostic history must be large enough to inspect a background/foreground cycle');
 assert.match(repositories,/async function rebaseBackupPreparationState\(\)[\s\S]*Meta\.transaction\s*\('readwrite'[\s\S]*canonicalMutationEpoch[\s\S]*backupPreparationUnitPrefix/u,'authoritative rebase must atomically reset durable acceleration metadata');
-assert.match(backup,/if\s*\(changed\s*\)await rebaseRepositoryPreparationAcceleration\s*\('combine'\s*\)/u);
-assert.match(backup,/await rebaseRepositoryPreparationAcceleration\s*\('replace'\s*\)/u);
 
 // Persistence hardening and shared repository protocol policy.
 assert.match(app,/limits:Object\.freeze\s*\(\{publicationMaxAgeMs:RepositoryPolicyModule\.protocol\.publicationMaxAgeMs[\s\S]*maintenanceMaxAgeMs:RepositoryPolicyModule\.protocol\.maintenanceMaxAgeMs/u,'Device Folder storage must use the shared repository protocol policy for its locks');
 assert.match(provider,/RepositoryPolicy\s*=input\s*\.repositoryPolicy[\s\S]*RepositoryPolicy\s*\.protocol/u,'Drive repository transport must consume shared repository protocol policy');
-assert.match(mutation,/async function refreshAuthority[\s\S]*?durableAcquire\(state,true\)[\s\S]*?state\.expiresAt=proof\.expiresAt;[\s\S]*?writeLease\(state\)[\s\S]*?loseAuthority\(state,error,\{durableProtected:originCurrent\(state\)&&state\.expiresAt>nowMs\(\)\}\)/u,'local mirror renewal failure retains the stronger durable lease only while original ownership and expiry remain proven');
-assert.match(mutation,/function assertOperation\(state\s*,\s*options\s*=\{\}\)[\s\S]*?checkProtection\(state\);[\s\S]*?if\(options\.allowDurableProtected&&error\.durableProtected\)return true;throw error/u,'operation-scoped destructive callers must check origin/expiry before permitting rollback-only durable protection');
-assert.match(mutation,/assert:\s*\(options\s*\)\s*=>assertOperation\(state,options\)/u,'the supplied assertion remains bound to its own reservation');
 assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publication must require a complete canonical capture');
 
 // Coordination boundaries, rather than historical timer/flag spellings. The
