@@ -275,7 +275,7 @@ await test('removing a safety version hands what it had to keep to the shared ma
   w.change();await w.tick(1000);
   const safety=await w.runtime.createProtectedSafety('device-folder','before-clear-library');assert.equal(safety.verified,true);
   const removed=await w.runtime.removeRepositoryProviderVersion('device-folder',safety.checkpointId,w.captureOrigin());assert.equal(removed['removed'],true);
-  assert.match(String(removed['warning']),/retained until a later maintenance pass/u,'the removal had to keep a recent unreferenced object');
+  assert.match(jsonString(removed['warning']),/retained until a later maintenance pass/u,'the removal had to keep a recent unreferenced object');
   const kept=(await w.objects(folder)).length;
   await w.tick(3*DAY);
   assert.equal((await w.objects(folder)).length,kept-1,'a later maintenance pass collects the object the removal kept');

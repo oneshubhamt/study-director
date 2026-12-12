@@ -3,9 +3,9 @@ import {createBackupPresentation} from '../backup-presentation.mts';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {method,registeredExports} from '../registered-exports.mts';
-import {field} from '../repository-safety-ports.mts';
+import {bool,field} from '../repository-safety-ports.mts';
 import {required} from '../repository-note-ports.mts';
-import {jsonArray,jsonObject,jsonString} from './read-verification.mts';
+import {jsonArray,jsonString} from './read-verification.mts';
 import {nextTurn} from '../async-tools.mts';
 
 // The recovery host and managed recovery run for real; providers, storage and
@@ -64,6 +64,20 @@ function errorText(error:unknown){const message=field(error,'message');return me
 function chooseOptions(options:unknown):Choose{
   return {cancelLabel:jsonString(field(options,'cancelLabel')),choices:jsonArray(field(options,'choices')).map(choice=>jsonString(field(choice,'value'))),details:jsonArray(field(options,'details')).map(jsonString)};
 }
+// Exact readers for what crosses back from the VM: a different shape fails here.
+function optional<T>(value:unknown,read:(raw:unknown)=>T):T|undefined{return value===undefined?undefined:read(value);}
+function numberValue(value:unknown):number{if(typeof value!=='number')throw new TypeError('Expected number');return value;}
+type Presented=Readonly<{operationId:string;lifecycle:string;active:boolean;message:string}>;
+const presentedEvent=(value:unknown):Presented=>freeze({operationId:jsonString(field(value,'operationId')),lifecycle:jsonString(field(value,'lifecycle')),active:bool(field(value,'active')),message:jsonString(field(value,'message'))});
+type HistoryStatus=Readonly<{busy:boolean;progress:Readonly<{current:number|undefined;message:string}>|null;statusMessage:string;entries:readonly unknown[]}>;
+function historyStatusValue(value:unknown):HistoryStatus{
+  const progress=field(value,'progress');
+  return freeze({busy:bool(field(value,'busy')),progress:progress===null?null:freeze({current:optional(field(progress,'current'),numberValue),message:jsonString(field(progress,'message'))}),statusMessage:jsonString(field(field(value,'status'),'message')),entries:jsonArray(field(value,'entries'))});
+}
+// What the host asked a location to bring in: a version, or one note of it.
+type BringIn=Readonly<{checkpointId:string;note:string|undefined;confirmed:boolean|undefined;missingOnly:boolean|undefined}>;
+const bringInRequest=(value:unknown):BringIn=>freeze({checkpointId:jsonString(field(value,'checkpointId')),note:optional(field(value,'note'),jsonString),confirmed:optional(field(value,'confirmed'),bool),missingOnly:optional(field(value,'missingOnly'),bool)});
+const recoveryOk=(value:unknown)=>bool(field(value,'ok'));
 function progressCallback(options:unknown){const callback=field(options,'onProgress');return typeof callback==='function'?(value:unknown)=>{Reflect.apply(callback,undefined,[value]);}:null;}
 function abortSignal(options:unknown){const signal=field(options,'signal');return signal instanceof AbortSignal?signal:null;}
 
@@ -117,10 +131,10 @@ const rawHost=method(BackupRecoveryHost,'createHost')(freeze({presentation:creat
 const rawHistory=field(rawHost,'history');
 type Click=Readonly<{target:{closest:()=>unknown}}>;
 const click=(target:unknown):Click=>freeze({target:{closest:()=>target}});
-const historyStatus=()=>jsonObject(method(rawHistory,'status')());
+const historyStatus=()=>historyStatusValue(method(rawHistory,'status')());
 const host={
   format:field(rawHost,'format'),
-  status:()=>jsonObject(method(rawHost,'status')()),
+  historyOfStatus:()=>historyStatusValue(field(method(rawHost,'status')(),'history')),
   managedRecovery:async(spec:unknown)=>await method(rawHost,'managedRecovery')(spec),
   history:{
     open:async()=>await method(rawHistory,'open')(),
@@ -128,9 +142,9 @@ const host={
     recover:async(event:Click)=>await method(rawHistory,'recover')(event),
     removeVersion:async(event:Click)=>await method(rawHistory,'removeVersion')(event),
     close:()=>method(rawHistory,'close')(),cancel:()=>method(rawHistory,'cancel')(),
-    entries:()=>jsonArray(historyStatus()['entries']).map(jsonObject),
+    entries:()=>historyStatus().entries,
     status:historyStatus,
-    subscribePresentation:(listener:(value:Record<string,unknown>)=>void)=>method(rawHistory,'subscribePresentation')((value:unknown)=>listener(jsonObject(value)))
+    subscribePresentation:(listener:(value:Presented)=>void)=>method(rawHistory,'subscribePresentation')((value:unknown)=>listener(presentedEvent(value)))
   }
 };
 // A listed version's location and the locations holding or copying it.
@@ -154,7 +168,7 @@ storageReadError=null;assert.equal(await pending('read','google-drive'),null,'a 
 const recoverySpec=freeze({kind:'restore-version',label:'Device Folder',createSafety:async()=>freeze({verified:true,checkpointId:CHECKPOINT('c'),sourceRevision:'2026-09-20T12:00:00.000Z'}),apply:async()=>{events.push('apply');return freeze({ok:true});},publishPresent:async()=>freeze({status:'completed',checkpointId:CHECKPOINT('e')})});
 const beforeRecovery=events.length,settlementStart=attachmentSettlementOptions.length;
 const recovery=await host.managedRecovery(recoverySpec);
-assert.equal(field(field(field(recovery,'managedRecovery'),'present'),'status'),'completed');assert.equal(suspended,0);
+assert.equal(jsonString(field(field(field(recovery,'managedRecovery'),'present'),'status')),'completed');assert.equal(suspended,0);
 const recoverySettlements=attachmentSettlementOptions.slice(settlementStart);assert.ok(recoverySettlements.length>0);assert.ok(recoverySettlements.every(options=>field(options,'allowDuringRecoveryQuiescence')===true),'managed recovery must explicitly authorize its writer-settlement Review checkpoint');
 // Before anything is replaced, every pending write is saved: attachments,
 // the Plan draft, notes, deletions and the active session, and automatic
@@ -177,7 +191,7 @@ const recoverySettlements=attachmentSettlementOptions.slice(settlementStart);ass
 {
   const start=suspensions.length;
   const synced=await host.managedRecovery(freeze({kind:'sync',label:'Google Drive',createSafety:null,apply:async()=>freeze({ok:true}),publishPresent:async()=>freeze({status:'completed'})}));
-  assert.equal(field(synced,'ok'),true);await host.managedRecovery(recoverySpec);
+  assert.equal(recoveryOk(synced),true);await host.managedRecovery(recoverySpec);
   assert.deepEqual(suspensions.slice(start),[['sync',true],['restore-version',false]],'only a sync recovery keeps its own managed sync');assert.equal(suspended,0);
 }
 // Background work already running when a restore starts finishes first:
@@ -206,10 +220,10 @@ assert.equal(element('managed-version-history-title').textContent,'Version Histo
 assert.equal(element('managed-version-history-copy').textContent,'Every version your backups keep, newest first. Choose one to restore.');
 {const actions=at(element('managed-version-history-list'),0,1,1);assert.equal(at(actions,0).textContent,'Restore…','each version offers Restore…');assert.equal(at(actions,0).dataset['action'],'recover-managed-version');}
 const deviceButton:Button={dataset:{versionHistorySource:'device-folder',versionHistoryCheckpoint:CHECKPOINT('a')}};
-const presentation:Record<string,unknown>[]=[];host.history.subscribePresentation(value=>presentation.push(value));
+const presentation:Presented[]=[];host.history.subscribePresentation(value=>presentation.push(value));
 const presented=()=>required(presentation.at(-1));
 assert.equal(await host.history.recover(click(deviceButton)),true);
-assert.equal(presented()['active'],false);assert.equal(presented()['lifecycle'],'succeeded');assert.match(jsonString(presented()['message']),/restored locally/);
+assert.equal(presented().active,false);assert.equal(presented().lifecycle,'succeeded');assert.match(presented().message,/restored locally/);
 assert.equal(restoredCheckpoint,CHECKPOINT('a'));assert.equal(restoredConfirmed,true,'provider-owned Replace choice must be the only confirmation before exact restore');
 assert.equal(chosen().cancelLabel,'Keep current');assert.deepEqual(chosen().choices,['missing','combine','replace']);
 
@@ -239,29 +253,29 @@ chooseMode='replace';providerBringInResult=freeze({ok:true});await host.history.
 let releaseCloseRestore:(value:unknown)=>void=()=>{},lateProgress:(value:unknown)=>void=()=>{};
 providerRestoreImpl=async(_id,options)=>new Promise(resolve=>{const progress=progressCallback(options);if(progress)lateProgress=progress;progress?.(freeze({stage:'download',message:'Downloading backup data…',current:2,total:8,bytesDone:2048,bytesTotal:8192}));releaseCloseRestore=resolve;});
 const closeRestore=host.history.recover(click(driveButton));await nextTurn();
-assert.equal(host.history.status()['busy'],true);assert.equal(field(host.history.status()['progress'],'current'),2);assert.equal(element('managed-version-history').open,true);
-const restorePresentationId=presented()['operationId'];assert.match(jsonString(presented()['message']),/Downloading/);
+assert.equal(host.history.status().busy,true);assert.equal(host.history.status().progress?.current,2);assert.equal(element('managed-version-history').open,true);
+const restorePresentationId=presented().operationId;assert.match(presented().message,/Downloading/);
 host.history.close();assert.equal(element('managed-version-history').open,false,'Close must dismiss the modal while recovery continues.');assert.equal(cancelImportCalls,0);assert.equal(deviceCancelCalls,0);assert.equal(providerCancelCalls,0,'Close must not cancel provider recovery.');
 await host.history.open();assert.equal(element('managed-version-history').open,true,'Reopening Version History must reattach to the live recovery.');assert.equal(element('managed-version-history-progress-stage').textContent,'Downloading backup data…');assert.match(element('managed-version-history-progress-detail').textContent,/2 of 8 complete/);
-assert.equal(presented()['operationId'],restorePresentationId,'reopening retains the operation identity');
-releaseCloseRestore(freeze({ok:true,convergence:{source:{status:'completed'},others:[{label:'Device Folder',status:'pending'}]}}));assert.equal(await closeRestore,true);assert.match(jsonString(presented()['message']),/Google Drive already holds it/);assert.match(jsonString(presented()['message']),/Device Folder backs it up next/);
+assert.equal(presented().operationId,restorePresentationId,'reopening retains the operation identity');
+releaseCloseRestore(freeze({ok:true,convergence:{source:{status:'completed'},others:[{label:'Device Folder',status:'pending'}]}}));assert.equal(await closeRestore,true);assert.match(presented().message,/Google Drive already holds it/);assert.match(presented().message,/Device Folder backs it up next/);
 
-const finalMessage=presented()['message'];lateProgress({message:'Late stale download'});assert.equal(presented()['message'],finalMessage,'completed restore callbacks cannot revive progress');
+const finalMessage=presented().message;lateProgress({message:'Late stale download'});assert.equal(presented().message,finalMessage,'completed restore callbacks cannot revive progress');
 
 // Cancel must abort only the active provider/import operation and surface safe cancellation locally.
 await host.history.open();await nextTurn();
 providerRestoreImpl=async(_id,options)=>new Promise((_resolve,reject)=>{const signal=abortSignal(options),fail=()=>reject(signal?.reason||Object.assign(new Error('cancelled'),{name:'AbortError',code:'STUDY_DIRECTOR_IMPORT_CANCELLED'}));if(signal?.aborted)fail();else signal?.addEventListener('abort',fail,{once:true});});
 const cancelBefore={import:cancelImportCalls,device:deviceCancelCalls,provider:providerCancelCalls};
 const cancelRestore=host.history.recover(click(driveButton));await nextTurn();
-lateProgress({message:'Wrong operation'});const liveProgress=host.history.status()['progress'];assert.notEqual(liveProgress?field(liveProgress,'message'):undefined,'Wrong operation','old callbacks cannot overwrite a newer operation');
+lateProgress({message:'Wrong operation'});assert.notEqual(host.history.status().progress?.message,'Wrong operation','old callbacks cannot overwrite a newer operation');
 assert.equal(host.history.cancel(),true);assert.ok(cancelImportCalls>cancelBefore.import);assert.equal(deviceCancelCalls,cancelBefore.device,'Provider recovery cancel must not poke the unrelated Device Folder controller.');assert.ok(providerCancelCalls>cancelBefore.provider);assert.equal(lastProviderCancelId,'google-drive','Provider cancellation must remain source-scoped.');assert.equal(await cancelRestore,false);assert.equal(element('managed-version-history-status').textContent,'Recovery cancelled safely.');
-assert.equal(presented()['lifecycle'],'cancelled');assert.equal(presented()['active'],false);
+assert.equal(presented().lifecycle,'cancelled');assert.equal(presented().active,false);
 providerRestoreImpl=async()=>freeze({ok:true});
 
 chooseMode='combine';providerBringInResult=freeze({ok:false,error:new Error('repository manifest invalid')});
 await host.history.open();await nextTurn();assert.equal(await host.history.recover(click(driveButton)),false);
 assert.equal(element('managed-version-history-status').textContent,'The selected backup could not be applied safely.');
-assert.equal(presented()['lifecycle'],'failed');
+assert.equal(presented().lifecycle,'failed');
 assert.equal(diagnostics.length,0,'recoverable return values should not be misreported as thrown diagnostics');
 // Every local settlement gate precedes application and releases automatic suspension.
 for(const gate of [0,1])for(const failure of [false,undefined,new Error('Temporary deletion read failure')]){
@@ -269,17 +283,17 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
   const spec=freeze({kind:'restore-version',label:'Device Folder',createSafety:async()=>{safeties++;return freeze({verified:true,checkpointId:CHECKPOINT('c'),sourceRevision:'2026-09-20T12:00:00.000Z'});},apply:async()=>{applies++;return freeze({ok:true});},publishPresent:async()=>freeze({status:'completed'})});
   await assert.rejects(()=>host.managedRecovery(spec),/deletion/i);
   assert.equal(safeties,gate);assert.equal(applies,0);assert.equal(suspended,0);
-  deletionResults=[];const retried=await host.managedRecovery(spec);assert.equal(field(retried,'ok'),true);assert.equal(applies,1);assert.equal(suspended,0);
+  deletionResults=[];const retried=await host.managedRecovery(spec);assert.equal(recoveryOk(retried),true);assert.equal(applies,1);assert.equal(suspended,0);
 }
 // Browser data clearing removes the stored draft while the page still believes it
 // wrote that text. Recovery writes the visible draft again instead of failing.
 {
   const spec=freeze({kind:'restore-version',label:'Device Folder',createSafety:async()=>freeze({verified:true,checkpointId:CHECKPOINT('c'),sourceRevision:'2026-09-20T12:00:00.000Z'}),apply:async()=>freeze({ok:true}),publishPresent:async()=>freeze({status:'completed'})});
   Object.assign(plan,{input:'09:00 Economics 60',cached:'09:00 Economics 60',persisted:'09:00 Economics 60',stored:null,saves:[]});
-  assert.equal(field(await host.managedRecovery(spec),'ok'),true,'a draft lost from storage is rewritten before recovery');
+  assert.equal(recoveryOk(await host.managedRecovery(spec)),true,'a draft lost from storage is rewritten before recovery');
   assert.equal(plan.stored,'09:00 Economics 60');assert.deepEqual(plan.saves,[true],'one forced write repairs the lost draft; the final settlement then reads it back');
   Object.assign(plan,{input:'',cached:'',persisted:'',stored:null,saves:[]});
-  assert.equal(field(await host.managedRecovery(spec),'ok'),true,'an empty visible draft is stored as empty rather than failing against an absent row');
+  assert.equal(recoveryOk(await host.managedRecovery(spec)),true,'an empty visible draft is stored as empty rather than failing against an absent row');
   assert.equal(plan.stored,'');
   Object.assign(plan,{input:'09:00 Ethics 30',cached:'09:00 Ethics 30',persisted:'09:00 Ethics 30',stored:null,writable:false,saves:[]});
   await assert.rejects(()=>host.managedRecovery(spec),/pre-recovery read-back check/,'a draft that still cannot be read back stops recovery before local data changes');
@@ -291,7 +305,7 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
 {
   const spec=(keeps:boolean)=>freeze({kind:'bring-in',label:'Device Folder',...(keeps?{keepsActiveSession:true}:{}),createSafety:async()=>freeze({verified:true,checkpointId:CHECKPOINT('c'),sourceRevision:session.source}),apply:async()=>freeze({ok:true}),publishPresent:async()=>freeze({status:'completed'})});
   Object.assign(session,{tasks:true,writes:0});
-  assert.equal(field(await host.managedRecovery(spec(true)),'ok'),true,'a session-preserving recovery is not stopped by its own settlement');
+  assert.equal(recoveryOk(await host.managedRecovery(spec(true))),true,'a session-preserving recovery is not stopped by its own settlement');
   assert.equal(session.writes,1,'the session is written once, before the safety backup');
   session.writes=0;
   await assert.rejects(()=>host.managedRecovery(spec(false)),/changed while the Before restore safety version/,'a recovery that may replace the session keeps the stale-safety protection');
@@ -315,10 +329,10 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
   assert.equal(element('managed-version-history-copy').textContent,'Choose an earlier version of this note. You review the differences before anything changes.');
   const choicesBefore=chooseCount();deviceCombineResult=freeze({ok:false,reason:'note-unchanged'});
   assert.equal(await host.history.recover(click(noteButton)),false);
-  assert.equal(field(lastDeviceCombine,'note'),ethicsId,'the comparison names the note by id');assert.equal(field(lastDeviceCombine,'confirmed'),false);assert.match(jsonString(field(host.history.status()['status'],'message')),/same text as this note/u);assert.equal(element('managed-version-history').open,true);
+  assert.equal(bringInRequest(lastDeviceCombine).note,ethicsId,'the comparison names the note by id');assert.equal(bringInRequest(lastDeviceCombine).confirmed,false);assert.match(host.history.status().statusMessage,/same text as this note/u);assert.equal(element('managed-version-history').open,true);
   deviceCombineResult=freeze({ok:true});
   assert.equal(await host.history.recover(click(noteButton)),true);
-  assert.equal(chooseCount(),choicesBefore,'a note comparison never asks Restore or Combine');assert.deepEqual(restoredNotes.map(value=>field(value,'exportedAt')),[deviceEntry.exportedAt]);
+  assert.equal(chooseCount(),choicesBefore,'a note comparison never asks Restore or Combine');assert.deepEqual(restoredNotes.map(value=>jsonString(field(value,'exportedAt'))),[deviceEntry.exportedAt]);
   // Opening Version History from Data & Backup leaves note mode.
   sessionBlocking=false;await host.history.open();await nextTurn();
   assert.equal(element('managed-version-history-title').textContent,'Version History');
@@ -332,7 +346,7 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
   await host.history.open();await nextTurn();
   assert.equal(await host.history.recover(click(deviceButton)),false);
   assert.deepEqual(chosen().choices,['missing','combine','replace']);
-  assert.equal(field(lastDeviceCombine,'missingOnly'),true);assert.match(jsonString(field(host.history.status()['status'],'message')),/needs your choice, so nothing was changed/u);
+  assert.equal(bringInRequest(lastDeviceCombine).missingOnly,true);assert.match(host.history.status().statusMessage,/needs your choice, so nothing was changed/u);
   deviceCombineResult=freeze({ok:true});assert.equal(await host.history.recover(click(deviceButton)),true);
   chooseMode='replace';host.history.close();
 }
@@ -343,8 +357,8 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
   const scrambled=[entry('c','2026-06-01T08:00:00.000Z','monthly'),entry('d','2026-09-20T12:00:00.000Z','latest'),entry('e','2026-07-15T09:00:00.000Z','saved'),entry('f','2026-09-18T21:00:00.000Z','daily'),entry('a','2026-09-10T07:00:00.000Z','before-restore'),entry('b','2026-08-30T10:00:00.000Z','weekly')];
   const previous=deviceHistory;deviceHistory=freeze({...previous,entries:freeze(scrambled)});
   await host.history.open();await nextTurn();
-  const listed=host.history.entries().map(item=>jsonString(item['exportedAt'])),rendered=element('managed-version-history-list').children.map(card=>card.dataset['logicalVersion']);
-  assert.deepEqual(listed,[...listed].sort().reverse(),'newest first');assert.deepEqual(rendered,host.history.entries().map(item=>item['logicalId']),'the dialog shows them in that order');
+  const listed=host.history.entries().map(item=>jsonString(field(item,'exportedAt'))),rendered=element('managed-version-history-list').children.map(card=>card.dataset['logicalVersion']);
+  assert.deepEqual(listed,[...listed].sort().reverse(),'newest first');assert.deepEqual(rendered,host.history.entries().map(item=>jsonString(field(item,'logicalId'))),'the dialog shows them in that order');
   deviceHistory=previous;host.history.close();
 }
 // One Version History for both locations. A version both hold shows once and
@@ -430,9 +444,9 @@ const folder=entryAt('device-folder','Device Folder'),drive=entryAt('google-driv
     ?freeze({available:true,covered,entries:freeze([version('device-folder','Device Folder','c','2026-09-20T12:00:00.000Z','current text'),version('device-folder','Device Folder','d','2026-09-19T12:00:00.000Z','older text'),version('device-folder','Device Folder','e','2026-09-18T09:00:00.000Z','oldest text')])})
     :freeze({available:true,entries:freeze([version('google-drive','Google Drive','f','2026-09-19T18:00:00.000Z','older text'),version('google-drive','Google Drive','g','2026-09-18T20:00:00.000Z','text only on Drive')])});};
   const opened=await host.history.openNote(freeze({id:'n_0123456789abcdef',label:'Ethics',text:'current text',onRestored:()=>{}}));
-  assert.equal(field(opened,'opened'),true);await nextTurn();
+  assert.equal(bool(field(opened,'opened')),true);await nextTurn();
   assert.deepEqual(calls,[['device-folder','n_0123456789abcdef'],['google-drive','n_0123456789abcdef']],'every connected location is asked for the note by id');
-  assert.deepEqual(driveSkip&&{checkpointIds:[...jsonArray(field(driveSkip,'checkpointIds'))],contents:[...jsonArray(field(driveSkip,'contents'))]},{checkpointIds:covered.checkpointIds.slice(),contents:covered.contents.slice()},'Drive skips the versions the Device Folder already read');
+  assert.deepEqual(driveSkip&&{checkpointIds:jsonArray(field(driveSkip,'checkpointIds')).map(jsonString),contents:jsonArray(field(driveSkip,'contents')).map(jsonString)},{checkpointIds:covered.checkpointIds.slice(),contents:covered.contents.slice()},'Drive skips the versions the Device Folder already read');
   const cards=element('managed-version-history-list').children,buttons=cards.map(card=>at(card,0,2)),labels=cards.map(card=>at(card,0,0).textContent);
   assert.deepEqual(buttons.map(button=>button.dataset['versionHistoryCheckpoint']),[CHECKPOINT('f'),CHECKPOINT('g'),CHECKPOINT('e')],'one entry per distinct text, newest first, without the current text');
   assert.deepEqual(buttons.map(button=>button.textContent),['Review','Review','Review'],'a note version offers Review: the differences come before any change');
@@ -440,7 +454,7 @@ const folder=entryAt('device-folder','Device Folder'),drive=entryAt('google-driv
   assert.equal(element('managed-version-history-title').textContent,'Ethics');
   providerBringInResult=freeze({ok:true});
   assert.equal(await host.history.recover(click(buttons[1])),true);
-  assert.equal(providerBringInCheckpoint,CHECKPOINT('g'));assert.equal(field(lastProviderBringIn,'note'),'n_0123456789abcdef','Review compares only this note');
+  assert.equal(providerBringInCheckpoint,CHECKPOINT('g'));assert.equal(bringInRequest(lastProviderBringIn).note,'n_0123456789abcdef','Review compares only this note');
   host.history.close();driveConnected=false;
 }
 // Copies of one version in both locations hold the same data, so a gap any
@@ -450,7 +464,7 @@ const folder=entryAt('device-folder','Device Folder'),drive=entryAt('google-driv
  deviceHistory=freeze({...originalHistory,entries:freeze([complete])});driveHistoryNow=freeze({...driveHistory,entries:freeze([copy])});driveConnected=true;chooseMode='combine';
  try{
   await host.history.open();await nextTurn();
-  const rows=jsonArray(field(host.status()['history'],'entries')).filter(row=>field(row,'logicalId')===deviceEntry.logicalId),row=required(rows[0]);
+  const rows=host.historyOfStatus().entries.filter(row=>field(row,'logicalId')===deviceEntry.logicalId),row=required(rows[0]);
   assert.equal(rows.length,1,'both copies of one version are one row');assert.equal(copiesOf(row).length,1);
   const button:Button={dataset:{versionHistorySource:where(row).sourceId,versionHistoryCheckpoint:where(row).checkpointId}};
   assert.equal(await host.history.recover(click(button)),true);
