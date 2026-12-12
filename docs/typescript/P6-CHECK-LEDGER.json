@@ -5,8 +5,8 @@
   {
    "id": "background",
    "name": "Background scheduling",
-   "status": "open",
-   "closed": "",
+   "status": "closed",
+   "closed": "0ad01c1",
    "contracts": [
     "tests/architecture/storage/background-work-contract.mjs"
    ],
