@@ -45,17 +45,14 @@ assert.match(provider,/providerMaintenanceScheduler\(selected\)\?\.adopt\(cleanu
 
 // One ownership/pre-emption model; local executors retain only their transport/cadence work.
 assert.match(provider,/async function createProtectedSafety\(id\s*,purpose='before-clear-library',options\s*=\{\}\)[\s\S]*beginForeground\(selected[\s\S]*await foreground\.settled[\s\S]*saveRepositoryProvider/u,'Before Clear Library safety must reserve foreground ownership and settle background work before repository work');
-assert.match(provider,/background\.createIntegrityScheduler[\s\S]*budgetCode:'REPOSITORY_INTEGRITY_BUDGET'[\s\S]*execute:async\(\{target,trigger,nextEligibleAt,signal,checkpoint\}\)/u,'Drive integrity work must use the per-target shared recurrence and receive the shared cancellation signal');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/NoticeCoordinator\.subscribe\(\(\)=>\{foregroundChanged\(\);\}\)/u,'notice changes check the watcher at once');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/function backupBackgroundAvailability\(\)\{return BackupProtectionHost\?BackupProtectionHost\.backgroundAvailability\(\):backgroundBlocker\(\)\|\|'locked';\}/u,'automatic backups keep the shared host gate while protection ownership is delegated');
 assert.match(backupActionsHost,/function backgroundAvailability\(\)\{return input\.environment\.backgroundBlocker\(\)\|\|\(ready\?true:'locked'\);\}/u,'the checked protection host combines the shared gate with the encryption lock');
-assert.match(provider,/isAvailable:\s*\(\s*\)\s*=>\s*\{const local\s*=integrityScrubHooks\s*\.isAvailable\s*\(id\s*\);return local\s*=\s*=\s*=true\?providerBackgroundAvailability\s*\(selected\s*\):String\s*\(local\|\|'awaiting-control'\s*\);\}/u,'provider integrity must preserve named event-driven unavailability instead of collapsing it to polling false');
 
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (constants)
 assert.match(app,/DATA_MAINTENANCE_SCHEDULE_INTERVAL_MS=AppData\.maintenance\.intervalMs,DATA_MAINTENANCE_FAILURE_RETRY_MS=30\*60\*1000/u,'canonical data maintenance takes its interval from the repository that records it, with a bounded failure retry');
-assert.match(provider,/OperationDiagnostics\s*\.start\s*\('provider-integrity'[\s\S]*nextEligibleAt/u);
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (diagnostics configuration)
 assert.match(app,/configuration:Object\.freeze\s*\(\{release:APP_VERSION,limit:20\}\)/u,'diagnostic history must be large enough to inspect a background/foreground cycle');
 assert.match(repositories,/async function rebaseBackupPreparationState\(\)[\s\S]*Meta\.transaction\s*\('readwrite'[\s\S]*canonicalMutationEpoch[\s\S]*backupPreparationUnitPrefix/u,'authoritative rebase must atomically reset durable acceleration metadata');

@@ -1663,6 +1663,81 @@
      "replace": "return freeze({status:'deferred',reason:'background-busy'});}\n        traceId=OperationDiagnostics.start('provider-run'"
     }
    ]
+  },
+  {
+   "id": "bwc-provider-integrity-scheduler",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "Drive integrity runs on the provider's shared per-location integrity scheduler: a run receives the trigger and eligibility it was scheduled for and recurs about two weeks after completing (its work-budget enforcement is the separate integrity-budget check)",
+   "original": "/background\\.createIntegrityScheduler[\\s\\S]*budgetCode:'REPOSITORY_INTEGRITY_BUDGET'[\\s\\S]*execute:async\\(\\{target,trigger,nextEligibleAt,signal,checkpoint\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(run.trigger,'registered','the run receives the trigger it was scheduled for');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "await integrityScrubHooks!.prepare(id,target,freeze({trigger,nextEligibleAt}))",
+     "replace": "await integrityScrubHooks!.prepare(id,target,freeze({trigger:'scheduled',nextEligibleAt}))"
+    },
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.ok(Number.isFinite(Date.parse(run.nextEligibleAt)),'and its eligibility');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "await integrityScrubHooks!.prepare(id,target,freeze({trigger,nextEligibleAt}))",
+     "replace": "await integrityScrubHooks!.prepare(id,target,freeze({trigger,nextEligibleAt:''}))"
+    }
+   ]
+  },
+  {
+   "id": "bwc-provider-integrity-named-blocker",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a named local integrity blocker (such as storage-reset) stays the job's blocker instead of collapsing to awaiting-control",
+   "original": "/isAvailable:\\s*\\(\\s*\\)\\s*=>\\s*\\{const local\\s*=integrityScrubHooks\\s*\\.isAvailable\\s*\\(id\\s*\\);return local\\s*=\\s*=\\s*=true\\?providerBackgroundAvailability\\s*\\(selected\\s*\\):String\\s*\\(local\\|\\|'awaiting-control'\\s*\\);\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.deepEqual([t.integrityRow()?.['blocker'],prepared.length],['storage-reset',0],'a named local reason blocks integrity and is kept as its blocker');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "return local===true?providerBackgroundAvailability(selected):String(local||'awaiting-control');",
+     "replace": "return local===true?providerBackgroundAvailability(selected):'awaiting-control';"
+    }
+   ]
+  },
+  {
+   "id": "bwc-provider-integrity-trace",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a Drive integrity run is traced as provider-integrity with its eligibility",
+   "original": "/OperationDiagnostics\\s*\\.start\\s*\\('provider-integrity'[\\s\\S]*nextEligibleAt/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(field(trace?.details,'nextEligibleAt'),run.nextEligibleAt,'the run is traced as provider-integrity with that eligibility');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "OperationDiagnostics.start('provider-integrity',",
+     "replace": "OperationDiagnostics.start('provider-check',"
+    },
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(field(trace?.details,'nextEligibleAt'),run.nextEligibleAt,'the run is traced as provider-integrity with that eligibility');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "{provider:id,background:true,trigger:String(trigger||'awaiting-connection'),nextEligibleAt:String(nextEligibleAt||''),cursor:",
+     "replace": "{provider:id,background:true,trigger:String(trigger||'awaiting-connection'),nextEligibleAt:'',cursor:"
+    }
+   ]
   }
  ]
 }

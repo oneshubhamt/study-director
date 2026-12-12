@@ -30,7 +30,7 @@ function hold(value:unknown):Hold{
   return {settled,release:()=>bool(method(value,'release')())};
 }
 function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=false,failReads=[],ignoredFiles=0}:Options={}){
-  const clock=createFakeClock(),captures:unknown[][]=[],traces:string[]=[],readTimes:number[]=[];
+  const clock=createFakeClock(),captures:unknown[][]=[],traces:string[]=[],readTimes:number[]=[],starts:{name:string;details:unknown}[]=[];
   let stored:unknown=durable,reads=0,writes=0,clears=0,connectionListener:unknown=null,readUnavailable=false,retirementUnavailable=false,control=true,locked=false,cleanupPasses=0;
   let maintenance:Record<string,unknown>|null=null,publicationHook:(publication:Publication)=>unknown=noop,receiptRevision:string|null=null;
   const context=vm.createContext({Object,Symbol,TypeError,Error,Date:clock.Date,AbortController,Blob,Promise,Map,Set,TextEncoder,Uint8Array,console,setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout});
@@ -65,7 +65,7 @@ function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=fa
       domain:freeze({clampText:(value:unknown)=>String(value||'')}),view:freeze({presentation}),
       ownership:freeze({canShare:()=>true,canRunBackground:()=>!control?'awaiting-control':locked?'locked':true,requireMutationControl:noop,runExclusive:async(_kind:unknown,operation:()=>unknown)=>operation()}),
       environment:freeze({setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout}),
-      diagnostics:freeze({capture:(...args:unknown[])=>captures.push(args),start:()=>{traces.push('start');return 'trace';},mark:noop,finish:()=>traces.push('finish'),fail:()=>traces.push('fail')})
+      diagnostics:freeze({capture:(...args:unknown[])=>captures.push(args),start:(name:string,_label:string,details:unknown)=>{traces.push('start');starts.push(freeze({name,details}));return 'trace';},mark:noop,finish:()=>traces.push('finish'),fail:()=>traces.push('fail')})
     })
   }));
   const repository=(scope:string)=>freeze({scope:async()=>scope,list:async()=>({items:[],overflow:false,ignored:ignoredFiles}),upload:unexpected,download:unexpected,delete:unexpected});
@@ -92,6 +92,17 @@ function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=fa
       maintenance=requested?{repositoryScope:'repo-scope',requestedAt:new clock.Date().toISOString(),nextEligibleAt:new clock.Date(clock.now()+1000).toISOString(),reason:'repository-state'}:null;
       method(runtime,'configureRepositoryMaintenance')(freeze({read:async()=>maintenance,mark:async(_id:unknown,value:unknown)=>{maintenance={...maintenance,...jsonObject(value)};return true;},clear:async()=>{maintenance=null;return true;}}));
     },
+    // Drive integrity through the provider's shared scheduler: the hooks name the
+    // local availability; every preparation is recorded with its trigger and eligibility.
+    integrity:(availability:()=>unknown)=>{
+      const prepared:{trigger:string;nextEligibleAt:string;signal:unknown}[]=[];
+      method(runtime,'configureIntegrityScrub')(freeze({readTarget:async()=>null,writeResult:async()=>true,
+        prepare:async(_id:unknown,_target:unknown,options:unknown)=>{prepared.push({trigger:jsonString(field(options,'trigger')),nextEligibleAt:jsonString(field(options,'nextEligibleAt')),signal:null});return freeze({repositoryScope:'repo-scope',requestId:'',assertOrigin:noop,scanId:'scan_qa',cursor:'',recheckCursor:'',skipObjectIds:freeze([]),onProgress:async()=>{}});},
+        isAvailable:()=>availability(),isUnsafe:()=>false,yieldTask:async()=>{},quarantine:async()=>[]}));
+      return prepared;
+    },
+    integrityRow:()=>records(method(runtime,'backgroundStatus')()).find(item=>item['job']===`${DRIVE} integrity`),
+    starts,
     stats:()=>({reads,writes,clears,durable:stored,maintenance,cleanupPasses}),
     status:():Convergence=>{
       const row=required(records(method(runtime,'backgroundStatus')()).find(item=>item['job']===`${DRIVE} convergence`));
@@ -267,5 +278,22 @@ for(const unavailable of [DRIVE,FOLDER]){
   assert.equal(t.stats().maintenance?.['reason'],'repository-state','unrecognised files leave durable maintenance intent behind');
   cases.push('history inspection records maintenance intent for leftovers');
 }
-assert.equal(cases.length,27,'every scenario ran');
+{
+  // Drive integrity runs on the provider's shared per-location recurrence.
+  // While the local integrity owner names why it cannot run, that reason is
+  // the job's blocker; once it opens, a run receives its trigger and
+  // eligibility, is traced as provider-integrity, and recurs two weeks on.
+  let availability:unknown='storage-reset';
+  const t=fixture({durable:null});t.register();t.configure();const prepared=t.integrity(()=>availability);
+  await tick(t,60*1000);
+  assert.deepEqual([t.integrityRow()?.['blocker'],prepared.length],['storage-reset',0],'a named local reason blocks integrity and is kept as its blocker');
+  availability=true;t.control(true);await tick(t,60*1000);await tick(t,60*1000);
+  const run=required(prepared[0]),trace=t.starts.find(row=>row.name==='provider-integrity');
+  assert.equal(run.trigger,'registered','the run receives the trigger it was scheduled for');
+  assert.ok(Number.isFinite(Date.parse(run.nextEligibleAt)),'and its eligibility');
+  assert.equal(field(trace?.details,'nextEligibleAt'),run.nextEligibleAt,'the run is traced as provider-integrity with that eligibility');
+  assert.ok(Date.parse(String(t.integrityRow()?.['nextEligibleAt']||''))-t.clock.now()>13*24*60*60*1000,'a completed run recurs about two weeks later');
+  cases.push('Drive integrity keeps named blockers, passes trigger and eligibility, traces and recurs');
+}
+assert.equal(cases.length,28,'every scenario ran');
 console.log(JSON.stringify({status:'PASS',suite:'pending-provider-recovery',productionRuntime:true,cases},null,2));
