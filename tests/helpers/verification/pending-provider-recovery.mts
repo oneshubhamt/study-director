@@ -23,13 +23,13 @@ const firstOwed=(value:unknown):unknown=>{const entries=field(value,'entries'),l
 type Publication={signal:AbortSignal};
 type Hold={settled:Promise<unknown>;release():boolean};
 type Convergence={busy:boolean;pending:boolean;scheduled:boolean;state:string};
-type Options={durable?:unknown;authorized?:boolean;authorizedFolder?:boolean;both?:boolean;failReads?:readonly number[]};
+type Options={durable?:unknown;authorized?:boolean;authorizedFolder?:boolean;both?:boolean;failReads?:readonly number[];ignoredFiles?:number};
 
 function hold(value:unknown):Hold{
   const settled=field(value,'settled');assert.ok(settled instanceof Promise,'a background hold exposes when it has settled');
   return {settled,release:()=>bool(method(value,'release')())};
 }
-function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=false,failReads=[]}:Options={}){
+function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=false,failReads=[],ignoredFiles=0}:Options={}){
   const clock=createFakeClock(),captures:unknown[][]=[],traces:string[]=[],readTimes:number[]=[];
   let stored:unknown=durable,reads=0,writes=0,clears=0,connectionListener:unknown=null,readUnavailable=false,retirementUnavailable=false,control=true,locked=false,cleanupPasses=0;
   let maintenance:Record<string,unknown>|null=null,publicationHook:(publication:Publication)=>unknown=noop,receiptRevision:string|null=null;
@@ -68,7 +68,7 @@ function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=fa
       diagnostics:freeze({capture:(...args:unknown[])=>captures.push(args),start:()=>{traces.push('start');return 'trace';},mark:noop,finish:()=>traces.push('finish'),fail:()=>traces.push('fail')})
     })
   }));
-  const repository=(scope:string)=>freeze({scope:async()=>scope,list:async()=>({items:[],overflow:false,ignored:0}),upload:unexpected,download:unexpected,delete:unexpected});
+  const repository=(scope:string)=>freeze({scope:async()=>scope,list:async()=>({items:[],overflow:false,ignored:ignoredFiles}),upload:unexpected,download:unexpected,delete:unexpected});
   const drive=freeze({id:DRIVE,label:'Google Drive',connected:()=>authorized,backgroundAvailable:()=>authorized,subscribeConnection:(listener:unknown)=>{connectionListener=listener;},repository:repository('repo-scope')});
   const folder=freeze({id:FOLDER,label:'Device Folder',connected:()=>authorizedFolder,backgroundAvailable:()=>authorizedFolder,repository:repository('folder-scope')});
   const wake=(reason:string)=>{method(runtime,'wakeBackground')(reason);};
@@ -88,8 +88,8 @@ function fixture({durable=marker(),authorized=true,authorizedFolder=true,both=fa
     notify:()=>{if(typeof connectionListener==='function')Reflect.apply(connectionListener,undefined,[]);},
     fail:(value:boolean)=>{readUnavailable=value;},failRetirement:(value:boolean)=>{retirementUnavailable=value;},
     onPublication:(hook:(publication:Publication)=>unknown)=>{publicationHook=hook;},receiptRevision:(value:string|null)=>{receiptRevision=value;},
-    maintenance:()=>{
-      maintenance={repositoryScope:'repo-scope',requestedAt:new clock.Date().toISOString(),nextEligibleAt:new clock.Date(clock.now()+1000).toISOString(),reason:'repository-state'};
+    maintenance:(requested=true)=>{
+      maintenance=requested?{repositoryScope:'repo-scope',requestedAt:new clock.Date().toISOString(),nextEligibleAt:new clock.Date(clock.now()+1000).toISOString(),reason:'repository-state'}:null;
       method(runtime,'configureRepositoryMaintenance')(freeze({read:async()=>maintenance,mark:async(_id:unknown,value:unknown)=>{maintenance={...maintenance,...jsonObject(value)};return true;},clear:async()=>{maintenance=null;return true;}}));
     },
     stats:()=>({reads,writes,clears,durable:stored,maintenance,cleanupPasses}),
@@ -258,5 +258,14 @@ for(const unavailable of [DRIVE,FOLDER]){
   await tick(t,3600000);assert.equal(t.stats().writes,0,'nothing is uploaded after Forget');assert.equal(t.clock.pending(),0);
   cases.push('forget retires the owed backup');
 }
-assert.equal(cases.length,26,'every scenario ran');
+{
+  // Reading Version History finds files Study Director does not recognise
+  // in the backup folder. That observation becomes durable maintenance
+  // intent, so the leftovers are cleaned up without anything else asking.
+  const t=fixture({durable:null,ignoredFiles:2});t.register();t.configure();t.maintenance(false);
+  assert.equal((await t.history(DRIVE))['available'],true,'history reads normally');
+  assert.equal(t.stats().maintenance?.['reason'],'repository-state','unrecognised files leave durable maintenance intent behind');
+  cases.push('history inspection records maintenance intent for leftovers');
+}
+assert.equal(cases.length,27,'every scenario ran');
 console.log(JSON.stringify({status:'PASS',suite:'pending-provider-recovery',productionRuntime:true,cases},null,2));

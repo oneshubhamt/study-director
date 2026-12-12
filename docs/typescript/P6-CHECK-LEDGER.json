@@ -789,6 +789,62 @@
      "replace": "if(busy||sync?.catching){schedulePendingProviderBackup(selected,PROVIDER_CONVERGENCE_BUSY_RETRY_MS,{trigger:'background-busy'})"
     }
    ]
+  },
+  {
+   "id": "bwc-managed-sync-keeps-own-foreground",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a background hold for managed recovery started by a sync (reason sync, preserveManagedSync) keeps that sync's catch-up running; without the flag, or under any other hold, the catch-up is cancelled. The foreground-kind test and the per-location scoping are defensive: only the catch-up sync is suspension-aware, so dropping either changes no test",
+   "original": "/function suspendBackground\\(reason='pwa-update',\\{preserveManagedSync=false\\}\\s*=\\{\\}\\)[\\s\\S]*reason==='sync'&&foregroundView\\(\\)\\?\\.kind==='sync'[\\s\\S]*preserveForegroundController:selected\\.id===retainedProvider\\?retained:null/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.importsCancelled.length,kept?0:1,kept?'the sync that began managed recovery keeps running under its own hold':`a ${reason} hold${preserveManagedSync?'':' without preserveManagedSync'} cancels the running sync`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const retained=preserveManagedSync===true&&reason==='sync'&&foregroundView()?.kind==='sync'?foregroundController:null;",
+     "replace": "const retained=null;"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.importsCancelled.length,kept?0:1,kept?'the sync that began managed recovery keeps running under its own hold':`a ${reason} hold${preserveManagedSync?'':' without preserveManagedSync'} cancels the running sync`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const retained=preserveManagedSync===true&&reason==='sync'&&foregroundView()?.kind==='sync'?foregroundController:null;",
+     "replace": "const retained=reason==='sync'&&foregroundView()?.kind==='sync'?foregroundController:null;"
+    },
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.importsCancelled.length,kept?0:1,kept?'the sync that began managed recovery keeps running under its own hold':`a ${reason} hold${preserveManagedSync?'':' without preserveManagedSync'} cancels the running sync`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const retained=preserveManagedSync===true&&reason==='sync'&&foregroundView()?.kind==='sync'?foregroundController:null;",
+     "replace": "const retained=preserveManagedSync===true&&foregroundView()?.kind==='sync'?foregroundController:null;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-history-records-maintenance-intent",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "reading Version History records durable maintenance intent when the inventory shows leftovers (here, unrecognised files)",
+   "original": "/async function historyRepositoryProvider[\\s\\S]*observeRepositoryMaintenance\\(selected,repositoryInventoryObservation\\(inventory\\)\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(t.stats().maintenance?.['reason'],'repository-state','unrecognised files leave durable maintenance intent behind');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "      await observeRepositoryMaintenance(selected,repositoryInventoryObservation(inventory));\n      if(inventory.overflow)throw new Error('Backup history could not be read completely.",
+     "replace": "      if(inventory.overflow)throw new Error('Backup history could not be read completely."
+    }
+   ]
   }
  ]
 }

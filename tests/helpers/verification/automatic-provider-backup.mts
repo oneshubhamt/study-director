@@ -19,7 +19,7 @@ const freeze=Object.freeze,noop=()=>{},MINUTE=60*1000;
 type RepositoryKind='object'|'checkpoint'|'commit'|'session-claim';
 type DriveItem=Readonly<{kind:RepositoryKind;id:string;name:string;size:number;createdAt:string;modifiedAt:string;remoteId:string}>;
 type Listing=(options:{kind:RepositoryKind})=>Promise<{items:readonly DriveItem[];overflow:boolean;ignored:number}>;
-type Options={covered?:string;signedIn?:boolean;expiresInMs?:number;both?:boolean;shared?:boolean;driveList?:Listing|null;driveDownload?:(()=>Promise<never>)|null;sharedBase?:()=>Promise<unknown>;share?:()=>boolean|string;manual?:boolean;localEmpty?:boolean;pendingReadFails?:()=>boolean};
+type Options={covered?:string;signedIn?:boolean;expiresInMs?:number;both?:boolean;shared?:boolean;driveList?:Listing|null;driveDownload?:((item:unknown,options:unknown)=>Promise<never>)|null;sharedBase?:()=>Promise<unknown>;share?:()=>boolean|string;manual?:boolean;localEmpty?:boolean;pendingReadFails?:()=>boolean};
 const unexpected=():never=>{throw new Error('Unexpected executor in the automatic backup test');};
 // A Drive history row of the kind the transport lists.
 const driveItem=(id:string,kind:RepositoryKind,remoteId:string):DriveItem=>freeze({kind,id,name:id+(kind==='commit'?'.sdcommit':'.sdcheckpoint'),size:100,createdAt:'2026-10-06T07:30:00.000Z',modifiedAt:'2026-10-06T07:30:00.000Z',remoteId});
@@ -32,7 +32,7 @@ const networkDown=()=>Object.assign(new Error('network down'),{code:'DRIVE_NETWO
 // share: whether this device may upload to the shared location (no while it
 // holds data from a newer version).
 function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shared=both,driveList=null,driveDownload=null,sharedBase=async()=>null,share=()=>true,manual=false,localEmpty=false,pendingReadFails=()=>false}:Options={}){
-  const clock=createFakeClock('2026-10-06T08:00:00.000Z'),emitted:Readonly<Record<string,unknown>>[]=[],publishedAt:number[]=[],publishedBy:{by:string;at:number}[]=[],diagnosticStarts:{name:string;label:string;details:unknown}[]=[],coveredBy=new Map<string,string>();
+  const clock=createFakeClock('2026-10-06T08:00:00.000Z'),emitted:Readonly<Record<string,unknown>>[]=[],publishedAt:number[]=[],publishedBy:{by:string;at:number}[]=[],diagnosticStarts:{name:string;label:string;details:unknown}[]=[],coveredBy=new Map<string,string>(),importsCancelled:number[]=[];
   let current=new clock.Date().toISOString(),authorized=signedIn,expiresAt=clock.now()+expiresInMs,listener:(()=>void)|null=null,publicationHook:(options:unknown)=>unknown=noop,durable:unknown=null;
   const context=vm.createContext({Object,Symbol,TypeError,Error,Date:clock.Date,AbortController,Blob,Promise,Map,Set,TextEncoder,Uint8Array,console,setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout});Reflect.set(context,'globalThis',context);
   for(const name of ['internal','operation-lifecycle','repository-policy','repository-background','backup-provider','backup-recovery-host','notice-coordinator','backup-presentation'])vm.runInContext(readCoreScript(name),context,{filename:coreScriptPath(name)});
@@ -57,7 +57,7 @@ function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shar
     scrub:async()=>({status:'completed',complete:true}),cleanup:async()=>({gcPending:false}),retention:freeze({}),validatePolicy:noop,classifyState:()=>({committed:[],uncommitted:[],orphanCommits:[],invalidPairs:[]}),activeProtected:()=>null,selectRetention:()=>({retained:[],remove:[]}),projectHistory:()=>[],
     markCompleted:({copy}:Readonly<{copy?:Readonly<{source:string;sourceRevision:string}>|null}>)=>{if(copy)coveredBy.set(copy.source,copy.sourceRevision);}});
   const raw=method(registeredExports(context,'backup-provider',freeze({repositoryPolicy:policy})),'createRuntime')(freeze({background:freeze({format:background.format,contractVersion:1,createCoordinator:background.createCoordinator,maintenance:background.maintenance,maintenanceActionable:background.maintenanceActionable}),repository:pipeline,ports:freeze({
-    configuration:freeze({appVersion:'qa'}),controller:freeze({beginImport:()=>freeze({cancel:noop}),cancelImport:noop,finishImport:noop}),
+    configuration:freeze({appVersion:'qa'}),controller:freeze({beginImport:()=>freeze({cancel:()=>{importsCancelled.push(clock.now());}}),cancelImport:noop,finishImport:noop}),
     exports:freeze({followProtection:async()=>false,protect:async(file:unknown)=>{const value:unknown=typeof file==='function'?await Reflect.apply(file,undefined,[]):file;return freeze({...jsonObject(value),encrypted:false,protectionId:'',checkProtection:async()=>{}});},unprotect:async(blob:unknown)=>freeze({blob,encrypted:false}),run:unexpected}),
     domain:freeze({clampText:(value:unknown)=>String(value||'')}),view:freeze({presentation}),
     ownership:freeze({canShare:()=>share(),canRunBackground:()=>true,requireMutationControl:noop,runExclusive:async(_kind:string,operation:()=>Promise<unknown>)=>operation()}),environment:freeze({setTimeout:clock.setTimeout,clearTimeout:clock.clearTimeout}),diagnostics:freeze({capture:noop,start:(name:string,label:string,details:unknown)=>{diagnosticStarts.push(freeze({name,label,details}));return 'trace';},mark:noop,finish:noop,fail:noop})
@@ -67,7 +67,7 @@ function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shar
     noteChange:(change:Readonly<{urgent:boolean}>)=>call('noteChange',change),flushAutomatic:async(reason:string)=>call('flushAutomatic',reason),automaticWaiting:()=>call('automaticWaiting'),
     backup:async(id:string)=>call('backup',id),scheduleSharedSync:(id:string,reason:string)=>call('scheduleSharedSync',id,reason),wakeBackground:(reason:string)=>call('wakeBackground',reason),
     backgroundStatus:()=>jsonArray(call('backgroundStatus')).map(row=>jsonObject(row)),diagnosticSync:()=>jsonArray(call('diagnosticSync')).map(row=>jsonObject(row)),
-    suspend:(reason:string)=>{const held=call('suspendBackground',reason);return ()=>method(held,'release')();}
+    suspend:(reason:string,options:Readonly<{preserveManagedSync?:boolean}>={})=>{const held=call('suspendBackground',reason,freeze({...options}));return ()=>method(held,'release')();}
   });
   const connected=()=>authorized&&clock.now()<expiresAt;
   const emptyList=async()=>({items:[],overflow:false,ignored:0});
@@ -80,7 +80,7 @@ function fixture({covered='',signedIn=true,expiresInMs=59*MINUTE,both=false,shar
   const driveStatus=()=>jsonObject(call('locationStatus','google-drive')),driveSync=()=>jsonObject(driveStatus()['sync']);
   const syncLabel=(status:unknown)=>jsonString(method(presentation,'syncLabel')(status));
   return {
-    clock,runtime,syncLabel,policy:policy.protocol,publishedAt,publishedBy,diagnosticStarts,driveStatus,driveSync,onPublication:(fn:(options:unknown)=>unknown)=>{publicationHook=fn;},
+    clock,runtime,syncLabel,policy:policy.protocol,importsCancelled,publishedAt,publishedBy,diagnosticStarts,driveStatus,driveSync,onPublication:(fn:(options:unknown)=>unknown)=>{publicationHook=fn;},
     change:(urgent=false)=>{current=new clock.Date(clock.now()).toISOString();runtime.noteChange({urgent});},
     expire:()=>{expiresAt=clock.now();listener?.();},
     signIn:(lifetime=59*MINUTE)=>{authorized=true;expiresAt=clock.now()+lifetime;listener?.();},
@@ -416,7 +416,7 @@ for(const [code,trigger,within] of [['REPOSITORY_SYNC_TURN','sync-turn',16*1000]
   const release=t.runtime.suspend('pwa-update');await tick(t,10*1000);
   assert.equal(syncs(),1,'the retry waits while the update holds background work');
   release();await tick(t,30*1000);
-  const runs=t.diagnosticStarts.filter(row=>row.name==='provider-convergence').map(row=>Reflect.get(Object(row.details),'trigger'));
+  const runs=t.diagnosticStarts.filter(row=>row.name==='provider-convergence').map((row):unknown=>Reflect.get(Object(row.details),'trigger'));
   assert.equal(syncs(),3,'the late retry fails and the edit still gets its own prompt run');
   assert.deepEqual(runs.slice(-2),['catch-up-failed','important-change'],'in that order, the edit as the urgent change it is');
   cases.push('a held retry eligible before an urgent deadline leaves that deadline its own run');
@@ -447,5 +447,20 @@ for(const [code,trigger,within] of [['REPOSITORY_SYNC_TURN','sync-turn',16*1000]
   assert.equal(t.publishedAt.length,1,'once readable, the change backs up on the retry ladder');
   cases.push('an unreadable retry state retries under its own reason');
 }
-assert.equal(cases.length,26,'every scenario ran');
+for(const [reason,preserveManagedSync,kept] of [['sync',true,true],['sync',false,false],['pwa-update',true,false]] as const){
+  // Managed recovery started by a sync holds background work with
+  // preserveManagedSync, and that sync's own catch-up survives the hold.
+  // Without the flag, or under any other hold (an app update), it is cancelled.
+  const id='cp_'+'5'.repeat(32),gate={open:noop,waiting:false};
+  const t=fixture({covered:'2026-10-06T08:00:00.000Z',shared:true,
+    driveList:async({kind})=>({items:kind==='checkpoint'||kind==='commit'?[driveItem(id,kind,kind+'-5')]:[],overflow:false,ignored:0}),
+    driveDownload:async()=>{if(!gate.waiting){gate.waiting=true;await new Promise<void>(resolve=>{gate.open=resolve;});}throw networkDown();}});
+  await tick(t,10*1000);
+  assert.ok(gate.waiting&&t.importsCancelled.length===0,'a catch-up is running');
+  const release=t.runtime.suspend(reason,{preserveManagedSync});await t.clock.drainMicrotasks(240);
+  assert.equal(t.importsCancelled.length,kept?0:1,kept?'the sync that began managed recovery keeps running under its own hold':`a ${reason} hold${preserveManagedSync?'':' without preserveManagedSync'} cancels the running sync`);
+  gate.open();release();await tick(t,5000);
+  cases.push(`a ${reason} hold ${preserveManagedSync?'preserving':'without preserving'} managed sync ${kept?'keeps':'cancels'} the catch-up`);
+}
+assert.equal(cases.length,29,'every scenario ran');
 console.log(JSON.stringify({status:'PASS',suite:'automatic-provider-backup',productionRuntime:true,cases},null,2));
