@@ -845,6 +845,424 @@
      "replace": "      if(inventory.overflow)throw new Error('Backup history could not be read completely."
     }
    ]
+  },
+  {
+   "id": "bwc-update-discovery-defers-before-lock",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "automatic update discovery defers, without taking the update lock, while a provider is busy or a Drive transfer runs, and retries in 30 s",
+   "original": "/if\\(!force&&\\(state\\.providerBusy\\(\\)\\|\\|state\\.providerDriveBackingUp\\(\\)\\)\\)\\{scheduleCheck\\(30000\\);return false;\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "assert.equal(t.calls.check,0);assert.equal(t.calls.lock,0);"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "if(!force&&(state.providerBusy()||state.providerDriveBackingUp())){scheduleCheck(30000);return false;}",
+     "replace": ""
+    },
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "assert.equal(t.calls.lock,0,'a Drive transfer defers automatic discovery before the update lock');"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "if(!force&&(state.providerBusy()||state.providerDriveBackingUp())){scheduleCheck(30000);return false;}",
+     "replace": "if(!force&&state.providerBusy()){scheduleCheck(30000);return false;}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-update-discovery-rechecks-after-lock",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "provider work that starts while discovery waits for the update lock still defers it once the lock is held",
+   "original": "/const perform=async\\(\\)=>\\{[\\s\\S]*if\\(!force&&\\(state\\.providerBusy\\(\\)\\|\\|state\\.providerDriveBackingUp\\(\\)\\)\\)\\{deferred=true;return false;\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "const t=makeHarness({lockRace:true});assert.equal(await t.controller.checkIfDue(),false);",
+      "assert.equal(t.calls.lock,1);assert.equal(t.calls.check,0);"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "if(!force&&(state.providerBusy()||state.providerDriveBackingUp())){deferred=true;return false;}",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-update-discovery-serialized",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "automatic update discovery runs under the exclusive update lock",
+   "original": "/locks\\.request\\(CHECK_LOCK,\\{mode:'exclusive'\\},perform\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "const t=makeHarness({lockRace:true});assert.equal(await t.controller.checkIfDue(),false);",
+      "assert.equal(t.calls.lock,1);assert.equal(t.calls.check,0);"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "locks.request(CHECK_LOCK,{mode:'exclusive'},perform)",
+     "replace": "perform()"
+    }
+   ]
+  },
+  {
+   "id": "bwc-update-discovery-primary-online",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "offline and non-primary windows never take the update lock or check the network",
+   "original": "/const origin=state\\.ownership\\(\\);if\\(origin\\.state!==configuration\\.primaryState\\|\\|!ownerCurrent\\(origin\\)\\|\\|environment\\.navigator\\.onLine===false\\)return false;/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "assert.equal(t.calls.lock,0);assert.equal(t.calls.check,0);"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "if(origin.state!==configuration.primaryState||!ownerCurrent(origin)||environment.navigator.onLine===false)return false;",
+     "replace": "if(origin.state!==configuration.primaryState||!ownerCurrent(origin))return false;"
+    },
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "const t=makeHarness();t.setOwnership({state:'secondary',revision:2});assert.equal(await t.controller.checkIfDue(),false);",
+      "assert.equal(t.calls.lock+t.calls.check,0,'a secondary window never checks for an update');"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "if(origin.state!==configuration.primaryState||!ownerCurrent(origin)||environment.navigator.onLine===false)return false;",
+     "replace": "if(!ownerCurrent(origin)||environment.navigator.onLine===false)return false;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-update-lock-rechecks-origin",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "once the update lock is granted, a discovery whose window lost and regained ownership meanwhile does not check",
+   "original": "/const perform=async\\(\\)=>\\{if\\(!ownerCurrent\\(origin\\)\\|\\|environment\\.navigator\\.onLine===false\\)return false;/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "assert.equal(await check,false);assert.equal(t.calls.check,0);assert.equal(t.calls.localWrites,0);"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "const perform=async()=>{if(!ownerCurrent(origin)||environment.navigator.onLine===false)return false;",
+     "replace": "const perform=async()=>{"
+    }
+   ]
+  },
+  {
+   "id": "bwc-update-cooldown-owned-by-origin",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a check whose window lost ownership while it ran does not record the discovery cooldown for the new owner",
+   "original": "/const success=await lifecycle\\.checkForUpdate\\(\\);if\\(!ownerCurrent\\(origin\\)\\)return false;if\\(success\\)\\{markCheck\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/pwa/application-update-safety.mjs",
+     "assertions": [
+      "assert.equal(await check,false);assert.equal(t.calls.localWrites,0,'retired check cannot consume new owner cooldown');"
+     ],
+     "file": "source/core/pwa-update-host.ts",
+     "find": "const success=await lifecycle.checkForUpdate();if(!ownerCurrent(origin))return false;if(success){markCheck()",
+     "replace": "const success=await lifecycle.checkForUpdate();if(success){markCheck()"
+    }
+   ]
+  },
+  {
+   "id": "bwc-online-wakes-sync",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "coming back online wakes background sync at once instead of at its next retry",
+   "original": "/environment\\.window\\.addEventListener\\('online',[\\s\\S]*input\\.providers\\(\\)\\.wakeBackground\\('online'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/sync-status.mts",
+     "assertions": [
+      "assert.deepEqual(wakes,['online'],'coming back online wakes background sync at once');"
+     ],
+     "file": "source/core/sync-status-host.ts",
+     "find": "input.providers().wakeBackground('online');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-startup-clock-before-owners",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "ready startup reconciles the durable change clock before any automatic background owner starts, and a failed read rejects startup",
+   "original": "/markReady:async proof=>\\{[\\s\\S]*await p\\.reconcileChangeClock\\(\\);[\\s\\S]*p\\.installBackground\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(order,['change-clock','install','maintenance','wake:startup','session-watch','collect-files'],'ready startup reconciles the change clock, then starts, schedules and wakes background work and collects orphaned files');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "await p.reconcileChangeClock();",
+     "replace": ""
+    },
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(order,['change-clock','install','maintenance','wake:startup','session-watch','collect-files'],'ready startup reconciles the change clock, then starts, schedules and wakes background work and collects orphaned files');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "await p.reconcileChangeClock();p.resumeStorageReset();p.installBackground();",
+     "replace": "p.resumeStorageReset();p.installBackground();await p.reconcileChangeClock();"
+    },
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.rejects(ready.markReady(Object.freeze({canonical:true})),/authoritative change clock unreadable/u);"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "await p.reconcileChangeClock();p.resumeStorageReset();",
+     "replace": "await p.reconcileChangeClock().catch(()=>false);p.resumeStorageReset();"
+    }
+   ]
+  },
+  {
+   "id": "bwc-startup-wakes-owners",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "ready startup installs, schedules and wakes background work in that order, then installs the session watch",
+   "original": "/p\\.installBackground\\(\\);p\\.scheduleMaintenance\\(\\);p\\.wakeBackground\\('startup'\\);p\\.installSessionWatch\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(order,['change-clock','install','maintenance','wake:startup','session-watch','collect-files'],'ready startup reconciles the change clock, then starts, schedules and wakes background work and collects orphaned files');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "p.wakeBackground('startup');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-startup-collects-files",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "every cold start looks for orphaned file bytes, even without a pending job",
+   "original": "/void p\\.collectFiles\\(\\)\\.catch/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(order,['change-clock','install','maintenance','wake:startup','session-watch','collect-files'],'ready startup reconciles the change clock, then starts, schedules and wakes background work and collects orphaned files');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "void p.collectFiles().catch(error=>p.capture('backup.file-cleanup',error,'warn'));",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-interrupted-restore-waits-lease",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "recovering an interrupted restore first waits for the closed page's lease; without one nothing waits",
+   "original": "/recoverInterruptedRestore:async\\(\\)=>\\{await p\\.hydratePlan\\(\\);if\\(await p\\.readRestoreJournal\\(\\)\\.catch\\(\\(\\)=>null\\)\\)await p\\.waitForClosedTabLease\\(\\);/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(steps,['plan','lease','recover'],'an interrupted restore waits for the closed page lease before recovering');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "if(await p.readRestoreJournal().catch(()=>null))await p.waitForClosedTabLease();",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-change-clock-retryable",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a failed start-up change-clock reconciliation is retried on the next request",
+   "original": "/startupReady=reconcileChangeClock\\(\\)\\.catch\\(error=>\\{startupReady=null;throw error;\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-reminder.mts",
+     "assertions": [
+      "assert.equal(await reconcile().then(()=>true,()=>false),true,'a failed read stays retryable');"
+     ],
+     "file": "source/core/backup-readiness-host.ts",
+     "find": "startupReady=reconcileChangeClock().catch(error=>{startupReady=null;throw error;})",
+     "replace": "startupReady=reconcileChangeClock()"
+    }
+   ]
+  },
+  {
+   "id": "bwc-change-clock-authoritative",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "start-up takes the change clock from the authoritative mutation epoch and rejects when it cannot be read",
+   "original": "/async function reconcileChangeClock\\(\\)[\\s\\S]*input\\.mutationEpoch\\.latestChangeAt\\(recorded\\)[\\s\\S]*function reconcileStartupChangeClock\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-reminder.mts",
+     "assertions": [
+      "assert.rejects(reconcile(),/epoch unreadable/u,'a failed authoritative change-clock read rejects start-up');"
+     ],
+     "file": "source/core/backup-readiness-host.ts",
+     "find": "latest=await input.mutationEpoch.latestChangeAt(recorded);",
+     "replace": "latest=await input.mutationEpoch.latestChangeAt(recorded).catch(()=>recorded);"
+    },
+    {
+     "test": "tests/helpers/verification/backup-reminder.mts",
+     "assertions": [
+      "assert.rejects(reconcile(),/epoch unreadable/u,'a failed authoritative change-clock read rejects start-up');",
+      "assert.equal(recorded,'2026-10-06T07:30:00.000Z','start-up adopts the authoritative change time over the last-save copy');"
+     ],
+     "file": "source/core/backup-readiness-host.ts",
+     "find": "latest=await input.mutationEpoch.latestChangeAt(recorded);",
+     "replace": "latest=recorded;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-source-revision-newest",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the backup source revision is the newest valid save time of the localStorage mirror and the in-memory health record",
+   "original": "/function createRevisionFence[\\s\\S]*function sourceRevision\\(\\)[\\s\\S]*input\\.local\\.getJson\\(input\\.storageHealthKey,null\\)[\\s\\S]*input\\.storageHealth\\.lastLocalSaveAt\\(\\)[\\s\\S]*Date\\.parse\\(revision\\)[\\s\\S]*at>latestAt[\\s\\S]*return latest;/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/unit/backup/backup-recovery-host.mjs",
+     "assertions": [
+      "assert.equal(fence('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "(!Number.isFinite(latestAt)||at>latestAt)",
+     "replace": "!Number.isFinite(latestAt)"
+    }
+   ]
+  },
+  {
+   "id": "bwc-source-revision-no-short-circuit",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "a stored mirror value never short-circuits a newer in-memory save time",
+   "original": "/return stored&&stored\\.lastLocalSaveAt\\|\\|input\\.storageHealth\\.lastLocalSaveAt\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/unit/backup/backup-recovery-host.mjs",
+     "assertions": [
+      "assert.equal(fence('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "let latest='',latestAt=NaN;",
+     "replace": "let latest='',latestAt=NaN;if(storedRow?.['lastLocalSaveAt'])return String(storedRow['lastLocalSaveAt']);"
+    }
+   ]
+  },
+  {
+   "id": "bwc-device-install-after-clock",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "Device Folder installation waits for the authoritative change clock, and a failed attempt is retried by the next request",
+   "original": "/function ensureDeviceInstalled\\(\\)[\\s\\S]*input\\.readiness\\.reconcileStartupChangeClock\\(\\)\\.then\\(\\(\\)=>input\\.device\\.install\\(\\)[\\s\\S]*deviceInstallPromise=null;throw error/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/storage-reset-connect-recovery.mjs",
+     "assertions": [
+      "assert.equal(await h.controller.ensureDeviceInstalled().then(()=>true,()=>false),true,'a failed installation is retried on the next request');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "deviceInstallPromise=null;throw error",
+     "replace": "throw error"
+    },
+    {
+     "test": "tests/integration/app/storage-reset-connect-recovery.mjs",
+     "assertions": [
+      "assert.rejects(h.controller.ensureDeviceInstalled(),/change clock unreadable/u,'installation fails with its change clock');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "input.readiness.reconcileStartupChangeClock().then(()=>input.device.install())",
+     "replace": "input.device.install()"
+    }
+   ]
+  },
+  {
+   "id": "bwc-reset-settle-wakes",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "settling a storage reset wakes paused background housekeeping at once",
+   "original": "/function settle\\(\\)\\{[\\s\\S]*input\\.background\\.wake\\('storage-reset-settled'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/storage-reset-connect-recovery.mjs",
+     "assertions": [
+      "assert.deepEqual(h.calls.wakes,['storage-reset-settled']);assert.equal(h.calls.successes,1);"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "input.background.wake('storage-reset-settled');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-automatic-policy-in-readiness",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the readiness owner's automatic backup policy reads coverage from verified receipts and keeps unknown emptiness unknown",
+   "original": "/function createAutomaticBackupPolicy\\(/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-reminder.mts",
+     "assertions": [
+      "assert.equal(await method(policy,'ready')(),null,'unknown emptiness stays unknown');"
+     ],
+     "file": "source/core/backup-readiness-host.ts",
+     "find": "return empty===null?null:!empty;",
+     "replace": "return !empty;"
+    },
+    {
+     "test": "tests/helpers/verification/backup-reminder.mts",
+     "assertions": [
+      "assert.equal(method(policy,'covered')('google-drive'),iso(now-DAY),'coverage comes from the verified receipt');"
+     ],
+     "file": "source/core/backup-readiness-host.ts",
+     "find": "covered:(id:string)=>input.verified.verified(String(id||''))?.sourceRevision||'',",
+     "replace": "covered:()=>'',"
+    }
+   ]
+  },
+  {
+   "id": "bwc-background-bridge-present",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the maintenance host defines createProviderBackgroundBridge",
+   "original": "/function createProviderBackgroundBridge\\(/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin. no-backup-location builds the bridge through the maintenance module and exercises its change, flush and waiting behaviour, so a missing factory fails there; keeping that policy out of app.html is the separate host ban."
   }
  ]
 }

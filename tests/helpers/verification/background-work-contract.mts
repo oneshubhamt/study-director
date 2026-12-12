@@ -28,14 +28,7 @@ const pwaUpdateHost=readScript('source/core/pwa-update-host.ts');
 
 
 
-assert.match(host,/function createRevisionFence[\s\S]*function sourceRevision\(\)[\s\S]*input\.local\.getJson\(input\.storageHealthKey,null\)[\s\S]*input\.storageHealth\.lastLocalSaveAt\(\)[\s\S]*Date\.parse\(revision\)[\s\S]*at>latestAt[\s\S]*return latest;/u,'backup source revision must choose the newest valid fast projection instead of trusting a stale raw localStorage mirror first');
-assert.doesNotMatch(host,/return stored&&stored\.lastLocalSaveAt\|\|input\.storageHealth\.lastLocalSaveAt\(\)/u,'raw localStorage must never short-circuit a newer in-memory source revision');
-assert.match(readinessHost,/startupReady=reconcileChangeClock\(\)\.catch\(error=>\{startupReady=null;throw error;\}\)/u,'failed change-clock reconciliation stays retryable');
-assert.match(startupOwner,/markReady:async proof=>\{[\s\S]*await p\.reconcileChangeClock\(\);[\s\S]*p\.installBackground\(\)/u,'startup reconciles durable epoch before automatic background owners');
-assert.match(readinessHost,/async function reconcileChangeClock\(\)[\s\S]*input\.mutationEpoch\.latestChangeAt\(recorded\)[\s\S]*function reconcileStartupChangeClock\(\)/u,'a failed authoritative change-clock read must reject startup rather than silently open automatic backup with stale freshness');
-assert.match(host,/function ensureDeviceInstalled\(\)[\s\S]*input\.readiness\.reconcileStartupChangeClock\(\)\.then\(\(\)=>input\.device\.install\(\)[\s\S]*deviceInstallPromise=null;throw error/u,'reset recovery reuses one retryable authoritative change-clock and Device Folder installation promise');
 assert.match(app,/function ensureDeviceBackupInstalled\(\)\{return requireStorageResetRecovery\(\)\.ensureDeviceInstalled\(\);\}[\s\S]*void ensureDeviceBackupInstalled\(\)\.then\(\(\)=>installRepositoryIntegrityScrub\(\)\)/u,'startup and reset recovery share the checked Device Folder installation owner');
-assert.match(readinessHost,/function createAutomaticBackupPolicy\(/u,'automatic backup eligibility policy must live in the checked readiness owner');
 assert.match(app,/AutomaticBackupPolicy=BackupReadinessHostModule\.createAutomaticBackupPolicy\(Object\.freeze\s*\(\{/u,'host must compose automatic backup readiness through the checked owner');
 assert.doesNotMatch(app,/configureAutomaticBackup\(Object\.freeze\s*\(\{covered:/u,'host must not recreate automatic backup eligibility policy inline');
 assert.doesNotMatch(device,/MAINTENANCE_(?:CATCHUP|GRACE|BLOCKED|ERROR|CONTENTION)_RETRY_MS/u,'Device must not retain a private maintenance cadence table');
@@ -63,7 +56,6 @@ assert.doesNotMatch(app,/schedule\w*\((?:15000|ATTACHMENT_INTEGRITY_RETRY_MS),'f
 assert.match(app,/function backupBackgroundAvailability\(\)\{return BackupProtectionHost\?BackupProtectionHost\.backgroundAvailability\(\):backgroundBlocker\(\)\|\|'locked';\}/u,'automatic backups keep the shared host gate while protection ownership is delegated');
 assert.match(backupActionsHost,/function backgroundAvailability\(\)\{return input\.environment\.backgroundBlocker\(\)\|\|\(ready\?true:'locked'\);\}/u,'the checked protection host combines the shared gate with the encryption lock');
 assert.doesNotMatch(app,/isAvailable:\(\)=>(?:!StartupLifecycle|appCanMutate\(\))/u,'no background job keeps its own start-up or ownership check');
-assert.match(host,/function settle\(\)\{[\s\S]*input\.background\.wake\('storage-reset-settled'\)/u,'housekeeping paused by a clear resumes as soon as the clear is settled');
 assert.match(provider,/isAvailable:\s*\(\s*\)\s*=>\s*\{const local\s*=integrityScrubHooks\s*\.isAvailable\s*\(id\s*\);return local\s*=\s*=\s*=true\?providerBackgroundAvailability\s*\(selected\s*\):String\s*\(local\|\|'awaiting-control'\s*\);\}/u,'provider integrity must preserve named event-driven unavailability instead of collapsing it to polling false');
 assert.doesNotMatch(app,/REPOSITORY_INTEGRITY_POLICY|repositoryIntegrityTargetDue|scheduleRepositoryIntegrityScrub|runDeviceRepositoryIntegrityScrub/u,'retired host integrity wrappers must be removed after coordinator consolidation');
 assert.match(backup,/const RepositoryBackgroundProviderPort\s*=freeze\s*\(\s*\{[\s\S]*format:RepositoryBackgroundModule\s*\.format[\s\S]*createCoordinator:RepositoryBackgroundModule\s*\.createCoordinator[\s\S]*maintenanceActionable:RepositoryBackgroundModule\s*\.maintenanceActionable[\s\S]*background:RepositoryBackgroundProviderPort/u,'Backup Provider must receive a narrow repository-background port instead of the whole internal module surface');
@@ -93,16 +85,8 @@ assert.match(provider,/budgetMs:background\.integrity\.workBudgetMs/u,'integrity
 assert.doesNotMatch(provider,/Background\.integrity|PROVIDER_CONVERGENCE_BUDGET|backgroundAfter|convergenceAfter|resumePendingProviderBackup/u,'retired handoffs and transfer deadlines must be absent');
 assert.doesNotMatch(app,/dataMaintenanceTimer|attachmentIntegrityTimer|attachmentIntegrityRunning|attachmentIntegrityAwaitingControl|attachmentMaintenanceDailyTimer/u,'host timers must not duplicate lifecycle ownership');
 assert.doesNotMatch(device,/scheduledUrgent|scheduledRetry|automaticRetryPaused/u,'automatic deadlines and blockers belong to the shared lifecycle');
-// P5: PWA discovery admission now belongs to the checked update host. The direct
-// application-update-safety integration witness executes the provider-busy,
-// lock-race, manual-force and offline branches; this architecture contract
-// keeps the composition/ordering boundary explicit.
-assert.match(pwaUpdateHost,/if\(!force&&\(state\.providerBusy\(\)\|\|state\.providerDriveBackingUp\(\)\)\)\{scheduleCheck\(30000\);return false;\}/u,'automatic discovery defers before acquiring the update lock while a provider transfer is active');
-assert.match(pwaUpdateHost,/const perform=async\(\)=>\{[\s\S]*if\(!force&&\(state\.providerBusy\(\)\|\|state\.providerDriveBackingUp\(\)\)\)\{deferred=true;return false;\}/u,'provider busy state is checked again after waiting on the Web Lock');
-assert.match(pwaUpdateHost,/locks\.request\(CHECK_LOCK,\{mode:'exclusive'\},perform\)/u,'automatic discovery is serialized through the checked update lock');
-assert.match(pwaUpdateHost,/const origin=state\.ownership\(\);if\(origin\.state!==configuration\.primaryState\|\|!ownerCurrent\(origin\)\|\|environment\.navigator\.onLine===false\)return false;/u,'offline and non-primary windows do not perform network update checks');
-assert.match(pwaUpdateHost,/const perform=async\(\)=>\{if\(!ownerCurrent\(origin\)\|\|environment\.navigator\.onLine===false\)return false;/u,'lock admission rechecks the originating lease and connectivity');
-assert.match(pwaUpdateHost,/const success=await lifecycle\.checkForUpdate\(\);if\(!ownerCurrent\(origin\)\)return false;if\(success\)\{markCheck\(\)/u,'only the originating owner may consume the discovery cooldown');
+// Update discovery admission is witnessed by application-update-safety (ledger
+// bwc-update-*); the host still supplies the provider state it reads.
 assert.match(app,/providerBusy:\(\)=>BackupProviderRuntime\.status\(\)\.busy,[\s\S]*providerBackgroundBackupActive:\(\)=>BackupProviderRuntime\.list\(\)\.some\(row=>BackupProviderRuntime\.locationStatus\(row\.id\)\?\.backingUp===true\),[\s\S]*providerDriveBackingUp:\(\)=>BackupProviderRuntime\.locationStatus\('google-drive'\)\?\.backingUp===true/u,'main supplies foreground, background-backup and Drive transfer state through narrow checked ports');
 
 function productionFunction(signature:string){
@@ -155,17 +139,11 @@ function claimHarness(){
 }
 // BS11/17 retain safety-critical boundaries: read-only planning precedes the
 // destructive lease, and startup orphan collection is not replaced by a wake.
-assert.match(startupOwner,/p\.installBackground\(\);p\.scheduleMaintenance\(\);p\.wakeBackground\('startup'\);p\.installSessionWatch\(\)/u);
-assert.match(startupOwner,/void p\.collectFiles\(\)\.catch/u,'cold startup must discover orphan scratch bytes even without a pending job');
-// Interrupted-restore recovery waits for a closed page's lease (behavior: managed-provider-backup-pending).
-assert.match(startupOwner,/recoverInterruptedRestore:async\(\)=>\{await p\.hydratePlan\(\);if\(await p\.readRestoreJournal\(\)\.catch\(\(\)=>null\)\)await p\.waitForClosedTabLease\(\);/u,'interrupted restore waits for its closed-tab lease');
 // Background sync waits while offline; coming back online wakes it at once.
-assert.match(syncStatusHost,/environment\.window\.addEventListener\('online',[\s\S]*input\.providers\(\)\.wakeBackground\('online'\)/u,'back online, the checked sync/status owner wakes background sync at once rather than at its next retry');
 assert.match(app,/requireSyncStatusHost\(\)\.install\(\)/u,'startup installs the checked sync/status event owner');
 
 console.log(JSON.stringify({status:'PASS',suite:'background-work-contract',sharedStateMachine:true,maintenanceEligibility:true,maintenanceClassification:true,blockedBackoff:true,foregroundPreemption:true,suspensionSettlement:true,opportunityDrivenIntegrity:true,leanProviderPort:true,clearLibrarySafetyForeground:true,backgroundDiagnostics:true,authoritativeRebase:true,persistenceHardening:true,sharedRepositoryPolicy:true},null,2));
 
-assert.match(maintenanceHost,/function createProviderBackgroundBridge\(/u,'provider change/flush/waiting policy lives in the checked maintenance owner');
 assert.match(app,/function notifyBackupChange\(change\s*\)\{return BackupProviderBackground\.noteChange\(change\);\}/u,'canonical change notification host bridge is thin');
 assert.match(app,/function flushAutomaticBackups\(reason\s*\)\{return BackupProviderBackground\.flush\(reason\);\}/u,'PWA backup flush bridge is thin');
 assert.doesNotMatch(app,/BackupProviderRuntime\?\.noteChange\(|Promise\.allSettled\(\[BackupProviderRuntime\.flushAutomatic/u,'main host must not regain provider background policy');

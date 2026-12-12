@@ -14,7 +14,7 @@ async function drain(){
   await new Promise(resolve=>setImmediate(resolve));
 }
 
-function harness({empty=true,sync={cancelled:true,reason:'needs-decision'},missing={cancelled:false,verified:true,added:1,assetsRestored:0,exportedAt:clearedAt},restore={cancelled:false,verified:true},confirm=true,driveConnected=false,driveBusy=false,deviceConnected=false}={}){
+function harness({empty=true,sync={cancelled:true,reason:'needs-decision'},missing={cancelled:false,verified:true,added:1,assetsRestored:0,exportedAt:clearedAt},restore={cancelled:false,verified:true},confirm=true,driveConnected=false,driveBusy=false,deviceConnected=false,changeClock=async()=>true}={}){
   const state={owner:true,revision:1,empty,afterConfirm:()=>{},duringProvider:async()=>{},afterWriteback:async()=>true,driveConnected,driveBusy,deviceConnected,health:{lastStudyDataSaveAt:'2026-11-06T12:00:00.000Z',browserDataClearedAt:clearedAt},resets:1,startedFresh:false};
   const calls={syncs:[],missing:[],history:0,restores:[],confirms:0,decisions:0,successes:0,captures:[],suspends:0,releases:0,wakes:[],remember:0,installs:0,refreshes:0};
   let listener=()=>{},timerSequence=0;const notices=[];
@@ -78,7 +78,7 @@ function harness({empty=true,sync={cancelled:true,reason:'needs-decision'},missi
     background:freeze({wake:reason=>{calls.wakes.push(reason);return true;}}),
     session:freeze({hasBlocking:()=>false,suspend:async()=>true}),
     view:freeze({refreshAfterWriteback:()=>true}),
-    readiness:freeze({reconcileStartupChangeClock:async()=>true}),
+    readiness:freeze({reconcileStartupChangeClock:()=>changeClock()}),
     diagnostics:freeze({capture:(scope,error,level)=>{calls.captures.push([scope,String(error&&error.message||error),level]);return true;}}),
     environment:freeze({
       now:()=>now,nowIso:()=>new Date(now).toISOString(),
@@ -208,5 +208,17 @@ for(const empty of [true,false]){
   await h.controller.handle({detectedAt:clearedAt});assert.equal(h.calls.noteWritebacks||0,0,'a successor cannot inherit the remaining writeback steps');
   assert.equal(h.controller.unresolved(),true);assert.equal(h.calls.releases,0);
   cases.push('writeback stops at originating ownership loss');
+}
+{
+  // Device Folder installation waits for the authoritative change clock, and a
+  // failed attempt does not stick: the next request tries again.
+  let failing=true;const clocks=[];
+  const h=harness({changeClock:async()=>{clocks.push(h.calls.installs);if(failing)throw new Error('change clock unreadable');return true;}});
+  await assert.rejects(h.controller.ensureDeviceInstalled(),/change clock unreadable/u,'installation fails with its change clock');
+  assert.equal(h.calls.installs,0,'nothing is installed before the change clock is reconciled');
+  failing=false;
+  assert.equal(await h.controller.ensureDeviceInstalled().then(()=>true,()=>false),true,'a failed installation is retried on the next request');
+  assert.deepEqual([clocks,h.calls.installs],[[0,0],1],'the retry reconciles the clock again before installing once');
+  cases.push('Device Folder installation follows the change clock and retries after failure');
 }
 console.log(JSON.stringify({status:'PASS',suite:'storage-reset-connect-recovery',productionOwner:'backup-recovery-host',cases},null,2));

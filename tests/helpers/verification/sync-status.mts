@@ -18,7 +18,7 @@ type CardExpected={tone?:string;title?:string;done?:boolean;status?:RegExp;steps
 const actionView=(value:unknown)=>value===null||value===undefined?null:{action:jsonString(jsonObject(value)['action']),step:jsonObject(value)['step']};
 function statusView(value:unknown){const row=jsonObject(value);return {ring:jsonString(row['ring']),badge:jsonString(row['badge']),count:row['count'],slow:bool(row['slow']),unseen:row['unseen'],label:jsonString(row['label']),headline:jsonString(row['headline']),detail:jsonString(row['detail']),action:actionView(row['action']),items:jsonArray(row['items']).map(value=>{const item=jsonObject(value);return {id:jsonString(item['id']),action:jsonString(item['action']),text:jsonString(item['text']),short:jsonString(item['short']),actionLabel:jsonString(item['actionLabel'])};})};}
 function cardView(value:unknown){const row=jsonObject(value);return {tone:row['tone'],title:jsonString(row['title']),done:bool(row['done']),status:jsonString(row['status']),detail:jsonString(row['detail']),fraction:row['fraction'],steps:jsonArray(row['steps']).map(value=>{const step=jsonObject(value);return {state:jsonString(step['state']),label:jsonString(step['label'])};}),action:actionView(row['action'])};}
-function controllerFor(input:unknown){const owner=method(host,'createController')(input);return {connectDriveForProfile:async()=>method(owner,'connectDriveForProfile')(),connectCardOpen:()=>method(owner,'connectCardOpen')(),renderConnectCard:()=>cardView(method(owner,'renderConnectCard')()),action:async(event:unknown)=>method(owner,'action')(event),render:()=>method(owner,'render')(),schedule:()=>method(owner,'schedule')()};}
+function controllerFor(input:unknown){const owner=method(host,'createController')(input);return {connectDriveForProfile:async()=>method(owner,'connectDriveForProfile')(),connectCardOpen:()=>method(owner,'connectCardOpen')(),renderConnectCard:()=>cardView(method(owner,'renderConnectCard')()),action:async(event:unknown)=>method(owner,'action')(event),render:()=>method(owner,'render')(),schedule:()=>method(owner,'schedule')(),install:()=>method(owner,'install')()};}
 
 const SYNCED='2026-11-01T12:04:00.000Z';
 const drive=(patch:Record<string,unknown>={},sync:Record<string,unknown>={})=>({connected:true,setUp:true,busy:false,backingUp:false,waiting:false,locked:false,retryBackoffCapped:false,stalled:false,foregroundKind:'',nextEligibleAt:'',...patch,sync:{syncedAt:SYNCED,review:false,password:false,newer:false,failed:false,syncing:false,turnWaits:0,...sync}});
@@ -337,4 +337,23 @@ checkCard('Signed out during the first sync',{phase:'signed-in',drive:linked({co
   assert.equal(jsonObject(jsonObject(observed.captured)['device'])['lastBackupAt'],'2026-11-16T09:00:00.000Z','the checked host preserves Device Folder backup time');
 }
 
+{
+  // Coming back online wakes background sync at once rather than at its next retry.
+  const listeners=new Map<string,(()=>void)[]>(),wakes:string[]=[];
+  const providers=Object.freeze({locationStatus:()=>null,subscribeStatus:()=>()=>{},wakeBackground:(reason:string)=>{wakes.push(reason);return true;}});
+  const quiet=Object.freeze({status:()=>Object.freeze({ring:'off',badge:'',slow:false,count:0,unseen:0,label:'Status',headline:'Status',detail:'',action:null,items:Object.freeze([])}),read:()=>null,connectProgress:()=>{throw new Error('no connect card expected');},subscribe:()=>()=>{}});
+  const controller=controllerFor(Object.freeze({
+    document:{getElementById:()=>null,addEventListener(){}},
+    providers:()=>providers,presentation:quiet,device:()=>null,protection:()=>null,keptVersions:()=>Object.freeze({count:()=>0,review:()=>true}),
+    profileKey:()=>'profile-a',profileEmail:()=>'',profileName:()=>'Student',deviceName:(id:string)=>id,
+    markDriveRequested:()=>{},storageIssues:()=>[],unsupportedDataHeld:()=>false,backupReminder:()=>'',updateReady:()=>false,
+    sessionElsewhere:()=>'',sessionReady:()=>'',unseen:()=>0,canMutate:()=>true,
+    actions:Object.freeze({closeProfilePanel:()=>{},enterPassword:()=>true,checkUpdate:()=>true,applyUpdate:()=>true,connectDevice:()=>true,openExecute:()=>true,continueSession:()=>true,openData:()=>true}),
+    environment:Object.freeze({window:{addEventListener(type:string,listener:()=>void){listeners.set(type,[...listeners.get(type)??[],listener]);}},now:()=>0,online:()=>true,visible:()=>true,setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1}),
+    capture:()=>{}
+  }));
+  controller.install();assert.deepEqual(wakes,[],'installing wakes nothing by itself');
+  for(const listener of listeners.get('online')??[])listener();
+  assert.deepEqual(wakes,['online'],'coming back online wakes background sync at once');
+}
 console.log(JSON.stringify({status:'PASS',suite:'sync-status',oldTextCases:12,newCases:21,priorityCases:3,phase4Cases:5,unseenCases:4,connectCardCases:21,hostLifecycleCases:1,hostProfileIsolationCases:1,hostProjectionCases:1}));

@@ -303,6 +303,16 @@ for(const options of [{diaryOk:false},{storedPlan:'stale'},{reviewOk:false},{not
   const t=makeHarness({offline:true});assert.equal(await t.controller.checkIfDue(),false);
   assert.equal(t.calls.lock,0);assert.equal(t.calls.check,0);
 }
+{
+  // A Drive transfer defers automatic discovery before the update lock, as a busy provider does.
+  const t=makeHarness({driveBackingUp:true});assert.equal(await t.controller.checkIfDue(),false);
+  assert.equal(t.calls.lock,0,'a Drive transfer defers automatic discovery before the update lock');assert.equal(t.calls.check,0);
+}
+{
+  // Only the primary window checks the network for an update.
+  const t=makeHarness();t.setOwnership({state:'secondary',revision:2});assert.equal(await t.controller.checkIfDue(),false);
+  assert.equal(t.calls.lock+t.calls.check,0,'a secondary window never checks for an update');
+}
 
 // Controller changes and lifecycle UI remain driven by the checked lifecycle status, not host globals.
 {

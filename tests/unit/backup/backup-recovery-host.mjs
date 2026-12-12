@@ -386,4 +386,14 @@ for(const gate of [0,1])for(const failure of [false,undefined,new Error('Tempora
   assert.ok(lastUseBackupOptions.details.some(line=>/^Partial attachment recovery: 2 attachments missing\./u.test(line)));
  }finally{deviceHistory=originalHistory;driveHistoryNow=driveHistory;driveConnected=false;host.history.close();}
 }
+// The backup source revision is the newest valid save time, whichever of the
+// fast localStorage mirror or the in-memory health record is ahead.
+{
+  const fence=(stored,memory)=>BackupRecoveryHost.createRevisionFence(freeze({local:freeze({getJson:()=>freeze({lastLocalSaveAt:stored})}),storageHealthKey:'health',storageHealth:freeze({lastLocalSaveAt:()=>memory}),
+    mutationEpoch:freeze({eligible:()=>false,read:async()=>null}),dailyDatasetRevision:()=>0,savedDayDeletions:async()=>[],noteDeletions:async()=>[],attachmentDeletions:async()=>[],
+    personalExport:async()=>({}),planInputValue:()=>null,attachmentsList:async()=>[],referenceRevision:()=>0,mutationGeneration:()=>0,diagnostics:freeze({capture(){}})}));
+  assert.equal(fence('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');
+  assert.equal(fence('2026-09-20T12:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T12:00:00.000Z','a newer mirrored save outranks an older in-memory one');
+  assert.equal(fence('not a date','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','an unreadable mirror is ignored');
+}
 console.log(JSON.stringify({status:'PASS',suite:'backup-recovery-host',oneVersionHistory:true,noteVersionsReadOnce:true,combinedNoteVersions:true,providerScopedRecovery:true,noCrossProviderDiscovery:true,replaceAndCombine:true,durableProviderRetry:true,pendingMutationFailClosed:true,managedRecoveryLifecycle:true,closeDoesNotCancel:true,reopenReattaches:true,cancelSourceScoped:true},null,2));

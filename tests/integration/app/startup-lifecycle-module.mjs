@@ -215,6 +215,27 @@ for(const failed of ['plan','preferences','none']){
   mutable=true;fast=[];await stages.markReady(Object.freeze({canonical:true}));
   assert.equal(reseeded,1);assert.deepEqual(fast,[false,true],'the writable owner reseeds before enabling the fast fence');
   assert.ok(timeouts>=2);
+  // Startup reconciles the durable change clock before any automatic owner
+  // starts, then installs, schedules and wakes them, and looks for orphaned
+  // file bytes on every cold start. A failed clock read rejects startup first.
+  {
+    const order=[];let clock=async()=>{order.push('change-clock');return true;};
+    const step=name=>(...args)=>{order.push(args.length?`${name}:${args[0]}`:name);return true;};
+    const ready=StartupHost.createStages({...stageInput,canMutate:()=>false,reconcileChangeClock:()=>clock(),installBackground:step('install'),scheduleMaintenance:step('maintenance'),wakeBackground:step('wake'),installSessionWatch:step('session-watch'),collectFiles:async()=>{order.push('collect-files');}});
+    await ready.markReady(Object.freeze({canonical:true}));
+    assert.deepEqual(order,['change-clock','install','maintenance','wake:startup','session-watch','collect-files'],'ready startup reconciles the change clock, then starts, schedules and wakes background work and collects orphaned files');
+    order.length=0;clock=async()=>{order.push('change-clock');throw new Error('authoritative change clock unreadable');};
+    await assert.rejects(ready.markReady(Object.freeze({canonical:true})),/authoritative change clock unreadable/u);
+    assert.deepEqual(order,['change-clock'],'a failed change-clock read rejects startup before any automatic owner starts');
+  }
+  // An interrupted restore waits for the closed page's lease before recovering.
+  {
+    const steps=[];let journal=null;
+    const recovery=StartupHost.createStages({...stageInput,hydratePlan:async()=>{steps.push('plan');},readRestoreJournal:async()=>journal,waitForClosedTabLease:async()=>{steps.push('lease');return true;},recoverRestore:async()=>{steps.push('recover');return true;}});
+    await recovery.recoverInterruptedRestore();assert.deepEqual(steps,['plan','recover'],'without an interrupted restore nothing waits');
+    steps.length=0;journal=Object.freeze({phase:'prepared'});await recovery.recoverInterruptedRestore();
+    assert.deepEqual(steps,['plan','lease','recover'],'an interrupted restore waits for the closed page lease before recovering');
+  }
   // A preceding page's orphaned mutation must settle before primary hydration.
   let owns=true,canWrite=false,waits=0,censuses=0,restores=0,badges=0,release;
   let leaseGate=new Promise(resolve=>{release=resolve;});

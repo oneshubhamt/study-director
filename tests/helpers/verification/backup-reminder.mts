@@ -158,4 +158,34 @@ function raceFixture({read=async()=>empty,count=async()=>7}:{read?:()=>Promise<R
   assert.deepEqual(jsonObject(method(fresh,'state')()),jsonObject(durable));assert.equal(JSON.stringify(durable),bytes,'reopening the receipt is read-only');
   cases.push('retired verified recovery receipt cannot replace stored or projected freshness; fresh authority succeeds');
 }
+// Start-up takes the change clock from the authoritative mutation epoch, not
+// the last-save copy. A failed read rejects start-up and stays retryable.
+{
+  let recorded='2026-10-06T07:00:00.000Z',authoritative:()=>Promise<string>=async()=>{throw new Error('epoch unreadable');};
+  const verified=method(Readiness,'createVerifiedRecovery')(freeze({
+    metadata:freeze({read:async()=>empty,write:async()=>true}),
+    storageHealth:freeze({snapshot:()=>({lastLocalSaveAt:recorded}),updateHistory:(patch:unknown)=>{recorded=jsonString(jsonObject(patch)['lastLocalSaveAt']);}}),
+    mutationEpoch:freeze({latestChangeAt:async()=>authoritative()}),
+    backupVersion:24,sourceRevision:()=>'',refreshProviders:()=>{},capture:()=>{},nowIso:()=>iso(now)
+  }));
+  const reconcile=async()=>method(verified,'reconcileStartupChangeClock')();
+  await assert.rejects(reconcile(),/epoch unreadable/u,'a failed authoritative change-clock read rejects start-up');
+  authoritative=async()=>'2026-10-06T07:30:00.000Z';
+  assert.equal(await reconcile().then(()=>true,()=>false),true,'a failed read stays retryable');
+  assert.equal(recorded,'2026-10-06T07:30:00.000Z','start-up adopts the authoritative change time over the last-save copy');
+  cases.push('start-up change clock is authoritative, rejects on failure and retries');
+}
+// Automatic backups read coverage from verified receipts, and an unknown
+// emptiness stays unknown rather than counting as ready.
+{
+  let empty:boolean|null=false;
+  const policy=method(Readiness,'createAutomaticBackupPolicy')(freeze({verified:freeze({verified:(id:string)=>id==='google-drive'?freeze({sourceRevision:iso(now-DAY)}):null}),currentRevision:()=>iso(now),canonicalEmpty:async()=>empty}));
+  assert.equal(method(policy,'covered')('google-drive'),iso(now-DAY),'coverage comes from the verified receipt');
+  assert.equal(method(policy,'covered')('device-folder'),'','a location without a verified receipt is uncovered');
+  assert.equal(method(policy,'current')(),iso(now),'the current revision is the canonical one');
+  assert.equal(await method(policy,'ready')(),true,'a device with data is ready');
+  empty=true;assert.equal(await method(policy,'ready')(),false,'an empty device is not ready');
+  empty=null;assert.equal(await method(policy,'ready')(),null,'unknown emptiness stays unknown');
+  cases.push('automatic backup policy reads verified coverage and keeps unknown emptiness unknown');
+}
 console.log(JSON.stringify({status:'PASS',suite:'backup-reminder',productionOwner:'backup-readiness-host',cases},null,2));
