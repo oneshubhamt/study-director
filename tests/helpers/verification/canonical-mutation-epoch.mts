@@ -18,7 +18,8 @@ function checkedHarness(...args:Parameters<typeof createHarness>){
     mutationEpoch:{read,readRequired:async()=>{const value=await read();assert.ok(value);return value;},
       reseed:async()=>readEpoch(await asyncCall('mutationEpoch','reseed')()),
       eligible:()=>call('mutationEpoch','eligible')(),
-      latestChangeAt:(value:string)=>asyncCall('mutationEpoch','latestChangeAt')(value)},
+      latestChangeAt:(value:string)=>asyncCall('mutationEpoch','latestChangeAt')(value),
+      rebasePreparation:async()=>asyncCall('mutationEpoch','rebasePreparation')()},
     preparationUnits:{list:async()=>readRows(await asyncCall('preparationUnits','list')()),
       replace:async(units:readonly string[])=>readRows(await asyncCall('preparationUnits','replace')(units))},
     planData:{writeDraft:(value:string,options?:{backupCapture?:boolean})=>asyncCall('planData','writeDraft')(value,options),writeLibrary:(value:unknown)=>asyncCall('planData','writeLibrary')(value)},
@@ -188,6 +189,15 @@ assert.equal(degraded.app.mutationEpoch.eligible(),false,'Emergency fallback dat
 const degradedCoverage=await degraded.app.dailyRecords.backupDates();
 assert.equal(degradedCoverage['canonical'],false,'Unreconciled emergency fallback Saved Days must keep backup capture classified as rescue/degraded even after IndexedDB is readable again.');
 assert.match(jsonString(degradedCoverage['warning']),/fallback records.*not yet been reconciled|rescue data/i,'Unreconciled fallback coverage must carry an explicit rescue warning.');
+// An authoritative rebase (after Combine or Replace) retires every staged
+// preparation unit and starts a new canonical epoch with one fresh stamp.
+{
+  await app.preparationUnits.replace(['personalData','dailyRecordPack:2026-09']);const before=await app.mutationEpoch.readRequired();
+  await app.mutationEpoch.rebasePreparation();
+  const after=await app.mutationEpoch.readRequired(),units=await app.preparationUnits.list();
+  assert.notEqual(after.token,before.token,'the rebase starts a new canonical mutation epoch');
+  assert.deepEqual(units.map(row=>row.unit),['*'],'and replaces every staged preparation unit with one fresh stamp');
+}
 console.log(JSON.stringify({status:'PASS',suite:'canonical-mutation-epoch',covered:['monotonic change clock','startup reseed','cross-context visibility','operational-write exclusion','daily records','notes','review in active session','active session','plans','preferences','deletion ledgers','per-unit preparation stamps','failed transaction','backup-capture propagation'],epochFormat:(await epoch())?.format},null,2));
 
 // Operational revision values accepted through numeric coercion still advance

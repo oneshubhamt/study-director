@@ -54,11 +54,11 @@ assert.match(app,/function backupBackgroundAvailability\(\)\{return BackupProtec
 assert.match(app,/DATA_MAINTENANCE_SCHEDULE_INTERVAL_MS=AppData\.maintenance\.intervalMs,DATA_MAINTENANCE_FAILURE_RETRY_MS=30\*60\*1000/u,'canonical data maintenance takes its interval from the repository that records it, with a bounded failure retry');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (diagnostics configuration)
 assert.match(app,/configuration:Object\.freeze\s*\(\{release:APP_VERSION,limit:20\}\)/u,'diagnostic history must be large enough to inspect a background/foreground cycle');
-assert.match(repositories,/async function rebaseBackupPreparationState\(\)[\s\S]*Meta\.transaction\s*\('readwrite'[\s\S]*canonicalMutationEpoch[\s\S]*backupPreparationUnitPrefix/u,'authoritative rebase must atomically reset durable acceleration metadata');
 
 // Persistence hardening and shared repository protocol policy.
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (shared protocol limits)
 assert.match(app,/limits:Object\.freeze\s*\(\{publicationMaxAgeMs:RepositoryPolicyModule\.protocol\.publicationMaxAgeMs[\s\S]*maintenanceMaxAgeMs:RepositoryPolicyModule\.protocol\.maintenanceMaxAgeMs/u,'Device Folder storage must use the shared repository protocol policy for its locks');
+// structural: single source of protocol limits: Drive's lease and publication ages come from the injected repository policy, so every location agrees with the Device Folder's (kept host check)
 assert.match(provider,/RepositoryPolicy\s*=input\s*\.repositoryPolicy[\s\S]*RepositoryPolicy\s*\.protocol/u,'Drive repository transport must consume shared repository protocol policy');
 assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publication must require a complete canonical capture');
 

@@ -1795,6 +1795,34 @@
      "replace": "\n"
     }
    ]
+  },
+  {
+   "id": "bwc-rebase-resets-preparation",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "an authoritative rebase retires every staged preparation unit and starts a new canonical epoch with one fresh stamp, in one readwrite transaction (rollback of a failed rebase is not separately exercised)",
+   "original": "/async function rebaseBackupPreparationState\\(\\)[\\s\\S]*Meta\\.transaction\\s*\\('readwrite'[\\s\\S]*canonicalMutationEpoch[\\s\\S]*backupPreparationUnitPrefix/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/canonical-mutation-epoch.mts",
+     "assertions": [
+      "assert.deepEqual(units.map(row=>row.unit),['*'],'and replaces every staged preparation unit with one fresh stamp');"
+     ],
+     "file": "source/core/repositories.ts",
+     "find": "updatedAt=epoch.committedAt,unit='*';\n          for(const entry of existing)view.remove('backupPreparationUnitPrefix',entry!.suffix);",
+     "replace": "updatedAt=epoch.committedAt,unit='*';\n"
+    },
+    {
+     "test": "tests/helpers/verification/canonical-mutation-epoch.mts",
+     "assertions": [
+      "assert.notEqual(after.token,before.token,'the rebase starts a new canonical mutation epoch');"
+     ],
+     "file": "source/core/repositories.ts",
+     "find": "view.put('canonicalMutationEpoch',epoch,{updatedAt:epoch.committedAt});",
+     "replace": ""
+    }
+   ]
   }
  ]
 }
