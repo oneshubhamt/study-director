@@ -49,7 +49,6 @@ assert.match(provider,/async function createProtectedSafety\(id\s*,purpose='befo
 assert.match(app,/NoticeCoordinator\.subscribe\(\(\)=>\{foregroundChanged\(\);\}\)/u,'notice changes check the watcher at once');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/function backupBackgroundAvailability\(\)\{return BackupProtectionHost\?BackupProtectionHost\.backgroundAvailability\(\):backgroundBlocker\(\)\|\|'locked';\}/u,'automatic backups keep the shared host gate while protection ownership is delegated');
-assert.match(backupActionsHost,/function backgroundAvailability\(\)\{return input\.environment\.backgroundBlocker\(\)\|\|\(ready\?true:'locked'\);\}/u,'the checked protection host combines the shared gate with the encryption lock');
 
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (constants)
 assert.match(app,/DATA_MAINTENANCE_SCHEDULE_INTERVAL_MS=AppData\.maintenance\.intervalMs,DATA_MAINTENANCE_FAILURE_RETRY_MS=30\*60\*1000/u,'canonical data maintenance takes its interval from the repository that records it, with a bounded failure retry');
@@ -67,8 +66,6 @@ assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publica
 // unit and assembled integration suites establish the behavioral invariants.
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (thin bridge)
 assert.match(app,/function installBackgroundOwners\(\)\{return BackgroundMaintenance\?\.install\(\)\|\|false;\}/u,'startup installs checked background owners through a thin bridge');
-assert.match(startupOwner,/ports\.wakeBackground\('ownership'\)/u);
-assert.match(backupActionsHost,/input\.view\.wakeBackground\('encryption-unlocked'\)/u,'the checked protection owner wakes background work after unlock');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/wakeBackground:reason=>wakeBackgroundOperations\(reason\)/u,'the host supplies the canonical background wake callback');
 assert.match(provider,/budgetMs:background\.integrity\.workBudgetMs/u,'integrity policy must come from the bound coordinator');

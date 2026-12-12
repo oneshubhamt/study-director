@@ -8,7 +8,7 @@ import {createDeviceFolderWorld,IDENTITIES,MINUTE} from '../device-folder-world.
 // backup encryption: objects and version files are sealed, commit markers
 // carry metadata only, a locked app writes nothing on its own, Back up now
 // asks to unlock, and a write that reads back wrong never becomes a version.
-for(const name of ['internal','operation-lifecycle','exports'])vm.runInThisContext(readCoreScript(name),{filename:name+'.js'});
+for(const name of ['internal','operation-lifecycle','exports','backup-actions-host'])vm.runInThisContext(readCoreScript(name),{filename:name+'.js'});
 import {method,registeredExports} from '../registered-exports.mts';
 import {field} from '../repository-safety-ports.mts';
 import {required} from '../repository-note-ports.mts';
@@ -80,5 +80,25 @@ await w.controller.install();w.choose(folder);await w.controller.connect();await
   await w.tick(1000);w.change();await w.tick(25*MINUTE);
   assert.ok(jsonString(w.controller.status()['lastBackupAt'])>lastBefore,'the automatic backup is written');assert.equal(w.controller.status()['pending'],false);assert.equal(unlockPrompts,before,'nothing asks for the password');
   cases.push('one profile reopens with encryption open and keeps backing up');
+}
+// The protection host gates automatic backups on the shared background gate
+// first and the backup password second, and wakes background work as soon as
+// the password opens again.
+{
+  let blocker='';const wakes:string[]=[];
+  const host=method(registeredExports(globalThis,'backup-actions-host'),'createProtectionHost')(Object.freeze({
+    module:exportsModule,processing:Object.freeze({...processing}),storage,interactions,settingKey:'backupProtection',
+    mutation:Object.freeze({remember:()=>true,canMutate:()=>true,issueToken:()=>null,assertToken:()=>{}}),
+    environment:Object.freeze({window:{addEventListener(){}},backgroundBlocker:()=>blocker}),
+    view:Object.freeze({document:{getElementById:()=>null},maxStatusMessageChars:200,clampText:(value:unknown)=>String(value),resolveSettingNotice:()=>{},publishSettingError:()=>{},
+      fullyInitialized:()=>true,wakeBackground:(reason:string)=>{wakes.push(reason);},refreshProviders:()=>{},renderProfile:()=>{}})
+  }));
+  const availability=()=>method(host,'backgroundAvailability')();
+  assert.equal(availability(),'locked','automatic backups wait until the backup password is open');
+  blocker='storage-reset';assert.equal(availability(),'storage-reset','the shared background gate is reported first');
+  blocker='';await method(host,'refresh')();
+  assert.deepEqual(wakes,['encryption-unlocked'],'opening the password wakes background work at once');
+  assert.equal(availability(),true,'and automatic backups may run');
+  cases.push('protection host gates on the shared gate, then the password, and wakes on unlock');
 }
 console.log(JSON.stringify({status:'PASS',suite:'folder-encryption',productionEngine:true,cases},null,2));

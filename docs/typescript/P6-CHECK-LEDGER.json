@@ -1738,6 +1738,63 @@
      "replace": "{provider:id,background:true,trigger:String(trigger||'awaiting-connection'),nextEligibleAt:'',cursor:"
     }
    ]
+  },
+  {
+   "id": "bwc-protection-gate-order",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "the protection host reports the shared background gate first and the closed backup password second",
+   "original": "/function backgroundAvailability\\(\\)\\{return input\\.environment\\.backgroundBlocker\\(\\)\\|\\|\\(ready\\?true:'locked'\\);\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/folder-encryption.mts",
+     "assertions": [
+      "assert.equal(availability(),'storage-reset','the shared background gate is reported first');"
+     ],
+     "file": "source/core/backup-actions-host.ts",
+     "find": "function backgroundAvailability(){return input.environment.backgroundBlocker()||(ready?true:'locked');}",
+     "replace": "function backgroundAvailability(){return ready?true:'locked';}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-unlock-wakes-background",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "opening the backup password wakes background work at once",
+   "original": "/input\\.view\\.wakeBackground\\('encryption-unlocked'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/folder-encryption.mts",
+     "assertions": [
+      "assert.deepEqual(wakes,['encryption-unlocked'],'opening the password wakes background work at once');"
+     ],
+     "file": "source/core/backup-actions-host.ts",
+     "find": "if(restored)input.view.wakeBackground('encryption-unlocked');",
+     "replace": "if(restored){}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-ownership-wakes-background",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "every ownership change wakes background work, so jobs held for control resume as soon as this tab may write",
+   "original": "/ports\\.wakeBackground\\('ownership'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/startup-lifecycle-module.mjs",
+     "assertions": [
+      "assert.deepEqual(wakes,['ownership'],'an ownership change wakes background work');"
+     ],
+     "file": "source/core/startup-host.ts",
+     "find": "  ports.wakeBackground('ownership');\n",
+     "replace": "\n"
+    }
+   ]
   }
  ]
 }

@@ -252,6 +252,17 @@ for(const failed of ['plan','preferences','none']){
   console.log(JSON.stringify({status:'PASS',suite:'startup-previous-mutation-lease',deferredCensus:true,deferredRestore:true,timeoutFailsClosed:true,secondaryNonBlocking:true,ownershipLoss:true}));
 }
 
+// Every ownership change re-renders the ownership UI and wakes background
+// work, so jobs held for control resume as soon as this tab may write.
+{
+  const wakes=[];
+  const views=StartupHost.createOwnershipViews({document:{},OWNERSHIP_STATES:{RESOLVING:'resolving',ACQUIRING:'acquiring',HYDRATING:'hydrating',RELEASING:'releasing',PRIMARY:'primary',SECONDARY:'secondary',FAULTED:'faulted'},
+    AppOwnership:{state:'primary'},NoticeCoordinator:{stopSound(){}},appCanMutate:()=>true,claimAppControl(){},setPlanStatus(){},mutationStatus:()=>({}),ready:()=>false,
+    syncPlanAccess(){},projectOwnership(){},wakeBackground:reason=>{wakes.push(reason);},syncWake:async()=>{}});
+  views.renderOwnershipUi();
+  assert.deepEqual(wakes,['ownership'],'an ownership change wakes background work');
+}
+
 const wakeCalls=[];let quiesced=true;
 const wake=StartupHost.createWake({quiesced:()=>quiesced,sync:()=>wakeCalls.push('sync')});
 assert.equal(wake(),false);quiesced=false;wake();assert.deepEqual(wakeCalls,['sync']);
