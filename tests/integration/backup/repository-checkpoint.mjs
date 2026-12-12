@@ -783,10 +783,10 @@ profilePhase("provider publication, ancestry, retention, integrity and capacity"
 {
  const realDate=globalThis.Date,clock=createFakeClock('2026-09-19T12:00:00.000Z');backgroundClock=clock;globalThis.Date=clock.Date;
  dailyRecords=[];notes={};assetDescriptor=null;snapshotRevision='background-composition';backgroundReady=false;
- const rows=new Map(),attempts=[],aborts=[],completed=[];let connected=true,listener,pending=true,heldUpload=false,releaseUpload=null;
+ const rows=new Map(),attempts=[],aborts=[],completed=[];let connected=true,listener,pending=true,heldUpload=false,releaseUpload=null,digestsListed=true;
  const key=row=>row.kind+'/'+row.id;
  function transport(signal=null){return freeze({
-  scope:async()=>'coordination-scope',list:async({kind})=>({items:[...rows.values()].filter(row=>row.kind===kind),ignored:0,overflow:false}),
+  scope:async()=>'coordination-scope',list:async({kind})=>({items:[...rows.values()].filter(row=>row.kind===kind).map(row=>digestsListed?row:freeze({...row,serverDigest:''})),ignored:0,overflow:false}),
   download:async item=>({blob:rows.get(key(item)).blob,release:async()=>{}}),delete:async item=>{rows.delete(key(item));return true;},
   beginOperation:({signal})=>transport(signal),upload:async entry=>{
    if(signal?.aborted)throw signal.reason;
@@ -804,7 +804,8 @@ profilePhase("provider publication, ancestry, retention, integrity and capacity"
  });}
  let cleanupIntent={repositoryScope:'coordination-scope',requestedAt:new Date().toISOString(),nextEligibleAt:new Date(clock.now()+1000).toISOString(),reason:'repository-state'},integrityTarget={completedAt:new Date().toISOString(),repositoryScope:'coordination-scope'},integrityWrites=0;
  runtime.providers.configureRepositoryMaintenance(freeze({read:async id=>id==='google-drive'?cleanupIntent:null,mark:async(_id,value)=>{cleanupIntent={...cleanupIntent,...value};return true;},clear:async()=>{cleanupIntent=null;return true;}}));
- runtime.providers.configureIntegrityScrub(freeze({readTarget:async()=>integrityTarget,writeResult:async(_id,result)=>{assert.equal(result.complete,true);integrityWrites++;integrityTarget={...integrityTarget,completedAt:new Date().toISOString()};},prepare:async()=>({maxObjects:4,maxBytes:1048576}),isAvailable:()=>true,isUnsafe:()=>false,yieldTask:async()=>{},quarantine:async()=>[]}));
+ let scanDelayMs=0;const budgetYields=[];
+ runtime.providers.configureIntegrityScrub(freeze({readTarget:async()=>integrityTarget,writeResult:async(_id,result)=>{if(result.reason==='budget'){budgetYields.push(result);return true;}assert.equal(result.complete,true);integrityWrites++;integrityTarget={...integrityTarget,completedAt:new Date().toISOString()};},prepare:async()=>({maxObjects:4,maxBytes:1048576,onProgress:async()=>{if(scanDelayMs)await clock.advance(scanDelayMs);}}),isAvailable:()=>true,isUnsafe:()=>false,yieldTask:async()=>{},quarantine:async()=>[]}));
  runtime.providers.configurePendingBackupRetry(freeze({read:async id=>id==='google-drive'&&pending?{requestedAt:new Date().toISOString()}:null,mark:async()=>{pending=true;return true;},clear:async()=>{pending=false;return true;}}));
  runtime.providers.register(freeze({id:'google-drive',label:'Google Drive',connected:()=>connected,backgroundAvailable:()=>connected,subscribeConnection:fn=>{listener=fn;},repository:transport()}));
  async function until(predicate){for(let turn=0;turn<2000&&!predicate();turn++){await clock.drainMicrotasks(80);await new Promise(resolve=>setImmediate(resolve));await realWorkSettled();}assert.ok(predicate(),'production I/O did not settle');}
@@ -821,6 +822,12 @@ profilePhase("provider publication, ancestry, retention, integrity and capacity"
   // Integrity must start from the same narrow runtime composition, then save
   // its completed result; inspecting history must never be its wake-up owner.
   integrityTarget={repositoryScope:'coordination-scope',completedAt:'',recheck:true};assert.equal(runtime.providers.requestIntegrity('google-drive'),true);await clock.advance(1000);await until(()=>integrityWrites===1);assert.equal(row('integrity').lastOutcome,'completed');
+  // Its work allowance comes from the bound coordinator. Where the location
+  // keeps no checksums, objects are downloaded and checked: a scan whose saved
+  // progress shows two minutes used yields there and continues shortly after.
+  digestsListed=false;scanDelayMs=130000;integrityTarget={...integrityTarget,completedAt:'',recheck:true};assert.equal(runtime.providers.requestIntegrity('google-drive'),true);await clock.advance(1000);await until(()=>budgetYields.length+integrityWrites>1);
+  assert.equal(budgetYields.length,1,'a scan past its work allowance yields after its saved progress');assert.equal(row('integrity').reason,'budget','and continues later');scanDelayMs=0;
+  await clock.advance(2*60*1000+1000);await until(()=>integrityWrites===2);assert.equal(budgetYields.length,1,'the continuation finishes within its allowance');digestsListed=true;
   // Abort a later transfer through the actual foreground coordinator. Its
   // publication cannot commit; durable work and a future retry survive.
   snapshotRevision='background-preemption';notes={Subject:freeze({version:2,key:'Subject',text:'new background state',updatedAt:new Date().toISOString()})};pending=true;heldUpload=true;runtime.providers.wakeBackground('recovery');await clock.advance(1000);await until(()=>releaseUpload!==null);

@@ -60,7 +60,7 @@ const localPersonal=freeze({version:2,plans:freeze({draft:'09:00 | 45 | Local pl
 const image=new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1,2,3,4,5,6])],{type:'image/png'}),imageHash=await codec.checksumBlob(image);
 let records=[freeze({version:16,recordKind:'study',date:'2026-09-18',reflection:'repository reflection',savedAt:'2026-09-18T20:00:00.000Z',updatedAt:'2026-09-18T20:00:00.000Z'})];
 let notes={Ethics:normalizeArea({key:'Ethics',text:'repository note',updatedAt:'2026-09-18T20:00:00.000Z'},'Ethics')};
-let preparationRebaseCalls=0;
+let preparationRebaseCalls=0,recordsCanonical=true;
 let currentPersonal=personalData,deletions=[freeze({date:'2026-09-17',deletedAt:'2026-09-18T21:00:00.000Z'})],noteDeletions=[],attachmentDeletions=[],activeSession=null,assets=new Map([[assetId,image]]),journal=null,reconciliationBase=null,reconciliationBaseNotes=Object.create(null),lastNoteConflicts=[],noteChoice=null,noteReconciliationCalls=0,reconciliationBaseNoteReadKeys=[],failExactNotes=false;
 const documentStub=freeze({getElementById:()=>null,addEventListener:()=>{},createElement:()=>({click(){},remove(){}}),createDocumentFragment:()=>({appendChild(){}}),body:freeze({appendChild(){}})});
 const noop=()=>{};
@@ -86,7 +86,7 @@ const runtime=BackupModule.createRuntime(freeze({ports:freeze({
 
   persistence:freeze({
     activeSessionLoad:async()=>({ok:true,value:activeSession,error:null,storage:{idb:true}}),activeSessionSave:async value=>(activeSession=value,{ok:true,value}),activeSessionClear:async()=>(activeSession=null,{ok:true}),activeSessionSettled:async()=>true,
-    dailyRecordBackupDates:async()=>({dates:records.map(record=>record.date).sort(),warning:''}),dailyRecordBackupMonth:async month=>records.filter(record=>String(record.date).startsWith(String(month)+'-')).sort((a,b)=>a.date.localeCompare(b.date)),dailyRecordDocuments:async dates=>dates.map(date=>records.find(record=>record.date===date)).filter(Boolean),
+    dailyRecordBackupDates:async()=>({dates:records.map(record=>record.date).sort(),warning:'',canonical:recordsCanonical}),dailyRecordBackupMonth:async month=>records.filter(record=>String(record.date).startsWith(String(month)+'-')).sort((a,b)=>a.date.localeCompare(b.date)),dailyRecordDocuments:async dates=>dates.map(date=>records.find(record=>record.date===date)).filter(Boolean),
     dailyRecordImportBatches:async incoming=>{for(const record of incoming){const index=records.findIndex(row=>row.date===record.date);if(index>=0)records[index]=freeze({...record});else records.push(freeze({...record}));}records.sort((a,b)=>a.date.localeCompare(b.date));return {batches:incoming.length?1:0};},
     dailyRecordRemove:async date=>{records=records.filter(record=>record.date!==date);return true;},dailyRecordTimestamp:date=>records.find(record=>record.date===date)?.updatedAt||'',
     notesExportPayload:()=>notes,notesReadFreshPayload:async()=>notes,notesReadFreshItems:async keys=>(keys||[]).map(key=>notes[key]||null),notesFlush:async()=>true,notesNormalizePayload:value=>Object.fromEntries(Object.entries(value||{}).map(([key,item])=>[key,normalizeArea(item,key)]).filter(([,item])=>!!item)),notesTrashKey:key=>String(key).startsWith('~')?'':'~deleted '+key,notesAlignByTitle:value=>value,notesFailure:()=>null,
@@ -202,6 +202,16 @@ for(const objectId of attachmentObjectIds)assert.equal(leaseReleaseCounts.get(ob
   assert.equal(undecided.cancelled,true);assert.equal(undecided.reason,'needs-decision');
   assert.equal(records[0].reflection,'local different day');assert.equal(assets.size,0,'nothing is added when a decision is needed');
   ({records,notes,currentPersonal,deletions,activeSession}=saved);assets.clear();for(const [id,blob] of saved.assets)assets.set(id,blob);
+}
+
+// The rollback snapshot taken before a restore changes anything must be a
+// complete canonical capture: Saved Days readable only from rescue storage stop
+// the restore instead of becoming a partial safety copy.
+{
+  const before=JSON.stringify({records,notes,currentPersonal});recordsCanonical=false;
+  try{await assert.rejects(runtime.repository.bringIn(await runtime.repository.inspect(manifest,readObject,{interactive:false,committed:true})),{code:'BACKUP_CANONICAL_CAPTURE_INCOMPLETE'},'an incomplete canonical capture cannot become the restore safety copy');}
+  finally{recordsCanonical=true;}
+  assert.equal(JSON.stringify({records,notes,currentPersonal}),before,'the refused restore changes nothing');
 }
 
 // A restore reads attachments already on this device (same size and checksum,

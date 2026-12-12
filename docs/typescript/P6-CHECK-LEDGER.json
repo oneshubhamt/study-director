@@ -1151,9 +1151,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/unit/backup/backup-recovery-host.mjs",
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
      "assertions": [
-      "assert.equal(fence('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
+      "assert.equal(sourceRevision('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z'),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
      ],
      "file": "source/core/backup-recovery-host.ts",
      "find": "(!Number.isFinite(latestAt)||at>latestAt)",
@@ -1170,9 +1170,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/unit/backup/backup-recovery-host.mjs",
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
      "assertions": [
-      "assert.equal(fence('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z').sourceRevision(),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
+      "assert.equal(sourceRevision('2026-09-20T10:00:00.000Z','2026-09-20T11:00:00.000Z'),'2026-09-20T11:00:00.000Z','a newer in-memory save outranks a stale localStorage mirror');"
      ],
      "file": "source/core/backup-recovery-host.ts",
      "find": "let latest='',latestAt=NaN;",
@@ -1821,6 +1821,82 @@
      "file": "source/core/repositories.ts",
      "find": "view.put('canonicalMutationEpoch',epoch,{updatedAt:epoch.committedAt});",
      "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "bwc-safety-removal-adopts-cleanup",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "Cleanup run by a safety-version removal returns through the location's maintenance scheduler, so an object it had to keep is collected by a later maintenance pass",
+   "original": "/providerMaintenanceScheduler\\(selected\\)\\?\\.adopt\\(cleanup,\\{trigger:'safety-removal',pending:servicedPending\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.equal((await w.objects(folder)).length,kept-1,'a later maintenance pass collects the object the removal kept');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "assertCurrent();await providerMaintenanceScheduler(selected)?.adopt(cleanup,{trigger:'safety-removal',pending:servicedPending});",
+     "replace": "assertCurrent();void servicedPending;"
+    }
+   ]
+  },
+  {
+   "id": "bwc-clear-library-safety-settles-background",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "The Before Clear Library safety version waits for running background work to stop before it writes to the location",
+   "original": "/async function createProtectedSafety\\(id\\s*,purpose='before-clear-library',options\\s*=\\{\\}\\)[\\s\\S]*beginForeground\\(selected[\\s\\S]*await foreground\\.settled[\\s\\S]*saveRepositoryProvider/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.deepEqual(writes,[],'nothing is written while the automatic backup still holds the folder');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "      await foreground.settled;\n      const saved=await saveRepositoryProvider(selected,{interactive:true,retention:{role:'before-restore',purpose}",
+     "replace": "      const saved=await saveRepositoryProvider(selected,{interactive:true,retention:{role:'before-restore',purpose}"
+    }
+   ]
+  },
+  {
+   "id": "bwc-restore-safety-requires-canonical",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "The rollback snapshot taken before a restore must be a complete canonical capture; Saved Days readable only from rescue storage stop the restore (the check named managed publication, but its only match is the restore safety copy)",
+   "original": "/requireCanonicalComplete:true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.rejects(runtime.repository.bringIn(await runtime.repository.inspect(manifest,readObject,{interactive:false,committed:true})),{code:'BACKUP_CANONICAL_CAPTURE_INCOMPLETE'},'an incomplete canonical capture cannot become the restore safety copy');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "createCanonicalCheckpointWithInspection({assumeFlushed:true,requireCanonicalComplete:true})",
+     "replace": "createCanonicalCheckpointWithInspection({assumeFlushed:true,requireCanonicalComplete:false})"
+    }
+   ]
+  },
+  {
+   "id": "bwc-integrity-budget-from-coordinator",
+   "area": "background",
+   "contract": "tests/architecture/storage/background-work-contract.mjs",
+   "claim": "A provider integrity scan uses the coordinator's work allowance: past two minutes of saved progress it yields and continues shortly after",
+   "original": "/budgetMs:background\\.integrity\\.workBudgetMs/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.equal(budgetYields.length,1,'a scan past its work allowance yields after its saved progress');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "budgetMs:background.integrity.workBudgetMs",
+     "replace": "budgetMs:Number.MAX_SAFE_INTEGER"
     }
    ]
   }

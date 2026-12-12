@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import {createFakeClock} from './fake-clock.mts';
-import {createMemoryDirectory} from './memory-directory.mts';
+import {createMemoryDirectory,type DirectoryFaults} from './memory-directory.mts';
 
 // A Device Folder test world: the production controller, backup engine,
 // folder storage, retention and cleanup on an in-memory folder and a fake
@@ -130,7 +130,7 @@ export function createDeviceFolderWorld({start='2026-10-06T08:00:00.000Z',suppor
   }));
   // A browser directory handle with readwrite permission state.  // A browser directory handle with readwrite permission state.
   function directory({permission='granted',grant='granted'}:FolderOptions={}){
-    const faults={corruptReadOf:new Set<string>()},handle=Object.assign(createMemoryDirectory({now:clockNow,faults}),{faults,permission,requests:0});
+    const faults:DirectoryFaults={corruptReadOf:new Set<string>()},handle=Object.assign(createMemoryDirectory({now:clockNow,faults}),{faults,permission,requests:0});
     return Object.assign(handle,{queryPermission:async()=>handle.permission,requestPermission:async()=>{handle.requests+=1;handle.permission=grant;return grant;}});
   }
   // Real work (hashing, file reads) finishes between timers, so simulated time
@@ -158,8 +158,9 @@ export function createDeviceFolderWorld({start='2026-10-06T08:00:00.000Z',suppor
   }
   async function commits(handle:MemoryFolder,folderName=owner.name){try{const root=await handle.getDirectoryHandle(folderName);return (await root.getDirectoryHandle(IDENTITIES.commits)).names();}catch{return [];}}
   async function locks(handle:MemoryFolder,folderName=owner.name){const root=await handle.getDirectoryHandle(folderName);return (await root.getDirectoryHandle(IDENTITIES.objects)).names().filter(name=>/\.sd(?:publication|maintenance)$/u.test(name));}
+  async function objects(handle:MemoryFolder,folderName=owner.name){const root=await handle.getDirectoryHandle(folderName);return (await root.getDirectoryHandle(IDENTITIES.objects)).names().filter(name=>name.endsWith('.sdobject'));}
   return {
-    clock,runtime,controller,published,verified,settingsStore,notices,rendered,captures,directory,tick,settle,commits,locks,storageFor,plant,providerConfiguration:()=>registeredProvider,
+    clock,runtime,controller,published,verified,settingsStore,notices,rendered,captures,directory,tick,settle,commits,locks,objects,storageFor,plant,providerConfiguration:()=>registeredProvider,
     get pickerCalls(){return pickerCalls;},
     get repositoryChoices(){return repositoryChoices;},
     setOwner:(value:Partial<Owner>)=>{owner=freeze({...owner,...value});},chooseRepositoryWith:(fn:(rows:FolderChoice[])=>unknown)=>{repositoryChoice=fn;},

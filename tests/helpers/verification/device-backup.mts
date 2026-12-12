@@ -269,6 +269,33 @@ await test('a protected safety version is written in the foreground, listed, and
   assert.deepEqual(w.captures.filter(row=>!/integrity/u.test(row.scope)),[],'nothing unexpected was reported');
 });
 
+await test('removing a safety version hands what it had to keep to the shared maintenance job, which collects it later',async()=>{
+  const w=world(),folder=w.directory();await w.controller.install();w.choose(folder);await w.controller.connect();await w.settle();
+  // The safety version holds data no other version uses.
+  w.change();await w.tick(1000);
+  const safety=await w.runtime.createProtectedSafety('device-folder','before-clear-library');assert.equal(safety.verified,true);
+  const removed=await w.runtime.removeRepositoryProviderVersion('device-folder',safety.checkpointId,w.captureOrigin());assert.equal(removed['removed'],true);
+  assert.match(String(removed['warning']),/retained until a later maintenance pass/u,'the removal had to keep a recent unreferenced object');
+  const kept=(await w.objects(folder)).length;
+  await w.tick(3*DAY);
+  assert.equal((await w.objects(folder)).length,kept-1,'a later maintenance pass collects the object the removal kept');
+});
+
+await test('the Before Clear Library safety version waits for a running automatic backup to stop before it writes',async()=>{
+  const w=world(),folder=w.directory();await w.controller.install();w.choose(folder);await w.controller.connect();await w.settle();await w.tick(MINUTE);
+  const gate=deferred<void>(),writes:string[]=[];let held=false,safetyStarted=false;
+  folder.faults.beforeClose=async(name:string)=>{if(safetyStarted)writes.push(name);if(!held&&name.endsWith('.sdobject')){held=true;await gate.promise;}};
+  w.change(true);
+  for(let second=0;second<200&&!held;second++){await w.clock.advance(1000);for(let turn=0;turn<50;turn++)await new Promise(resolve=>setImmediate(resolve));}
+  assert.equal(held,true,'an automatic backup is writing its object');
+  safetyStarted=true;let settled=false;
+  const safety=w.runtime.createProtectedSafety('device-folder','before-clear-library');void safety.then(()=>{settled=true;},()=>{settled=true;});
+  for(let turn=0;turn<400;turn++)await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(writes,[],'nothing is written while the automatic backup still holds the folder');assert.equal(settled,false);
+  gate.resolve();
+  assert.equal((await safety).verified,true,'once it has stopped, the safety version is written and verified');
+});
+
 await test('retired backup formats are unreadable and stay untouched',async()=>{
   const w=world(),folder=w.directory();await w.controller.install();w.choose(folder);await w.controller.connect();await w.settle();
   const retired=await w.plant(folder,{version:5,at:w.clock.now()+MINUTE});

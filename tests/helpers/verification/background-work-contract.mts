@@ -2,31 +2,11 @@ import {method,registeredExports} from '../registered-exports.mts';
 import {readHostHtml} from '../../../build/host-source.mts';
 import {readScript} from '../../../build/source-script.mts';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import vm from 'node:vm';
 
 const app=readHostHtml();
-const startupOwner=readScript('source/core/startup-host.ts');
 const device=readScript('source/core/device-backup.ts');
 const provider=readScript('source/core/backup-provider.ts');
-const assets=readScript('source/core/asset-maintenance.ts');
-const repositories=readScript('source/core/repositories.ts');
-const backup=readScript('source/core/backup.ts');
-const backupCapture=readScript('source/core/backup-capture.ts');
-const managedRepository=readScript('source/core/managed-repository.ts');
-const policy=readScript('source/core/repository-policy.ts');
-const mutation=readScript('source/core/mutation-coordinator.ts');
-const host=readScript('source/core/backup-recovery-host.ts');
-const backupActionsHost=readScript('source/core/backup-actions-host.ts');
-const syncStatusHost=readScript('source/core/sync-status-host.ts');
-const maintenanceHost=readScript('source/core/backup-maintenance-host.ts');
-const readinessHost=readScript('source/core/backup-readiness-host.ts');
-const integrityHost=readScript('source/core/backup-integrity-host.ts');
-const drive=fs.readFileSync('source/external/drive.ts','utf8');
-const pwaUpdateHost=readScript('source/core/pwa-update-host.ts');
-
-
-
 
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/function ensureDeviceBackupInstalled\(\)\{return requireStorageResetRecovery\(\)\.ensureDeviceInstalled\(\);\}[\s\S]*void ensureDeviceBackupInstalled\(\)\.then\(\(\)=>installRepositoryIntegrityScrub\(\)\)/u,'startup and reset recovery share the checked Device Folder installation owner');
@@ -41,10 +21,8 @@ assert.doesNotMatch(device,/createMaintenanceScheduler|createIntegrityScheduler|
 assert.match(app,/backgroundBlocker:\(\)=>backgroundBlocker\(\),canMutate:\(\)=>appCanMutate\(\)[\s\S]{0,1400}withLock:work=>navigator\.locks\?\.request\?navigator\.locks\.request\(ProfileScope\.scoped\('study-director-device-folder-prepare'\)/u,'the app hands the Device Folder the shared gate and a profile-scoped Web Lock');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (wake order)
 assert.match(app,/Object\.freeze\s*\(\['device-folder',Object\.freeze\s*\(\{wake:\(\)=>DeviceBackup\?\.wake\(\)\|\|false\}\)\s*\]\s*\),\s*Object\.freeze\s*\(\['backup-locations'/u,'the folder is prepared when the gate opens, before the backup locations wake');
-assert.match(provider,/providerMaintenanceScheduler\(selected\)\?\.adopt\(cleanup,\{trigger:'safety-removal',pending:servicedPending\}/u,'Drive cleanup performed outside the scheduler must return through the shared maintenance state machine');
 
 // One ownership/pre-emption model; local executors retain only their transport/cadence work.
-assert.match(provider,/async function createProtectedSafety\(id\s*,purpose='before-clear-library',options\s*=\{\}\)[\s\S]*beginForeground\(selected[\s\S]*await foreground\.settled[\s\S]*saveRepositoryProvider/u,'Before Clear Library safety must reserve foreground ownership and settle background work before repository work');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/NoticeCoordinator\.subscribe\(\(\)=>\{foregroundChanged\(\);\}\)/u,'notice changes check the watcher at once');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
@@ -60,7 +38,6 @@ assert.match(app,/configuration:Object\.freeze\s*\(\{release:APP_VERSION,limit:2
 assert.match(app,/limits:Object\.freeze\s*\(\{publicationMaxAgeMs:RepositoryPolicyModule\.protocol\.publicationMaxAgeMs[\s\S]*maintenanceMaxAgeMs:RepositoryPolicyModule\.protocol\.maintenanceMaxAgeMs/u,'Device Folder storage must use the shared repository protocol policy for its locks');
 // structural: single source of protocol limits: Drive's lease and publication ages come from the injected repository policy, so every location agrees with the Device Folder's (kept host check)
 assert.match(provider,/RepositoryPolicy\s*=input\s*\.repositoryPolicy[\s\S]*RepositoryPolicy\s*\.protocol/u,'Drive repository transport must consume shared repository protocol policy');
-assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publication must require a complete canonical capture');
 
 // Coordination boundaries, rather than historical timer/flag spellings. The
 // unit and assembled integration suites establish the behavioral invariants.
@@ -68,7 +45,6 @@ assert.match(backup,/requireCanonicalComplete:true/u,'managed repository publica
 assert.match(app,/function installBackgroundOwners\(\)\{return BackgroundMaintenance\?\.install\(\)\|\|false;\}/u,'startup installs checked background owners through a thin bridge');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/wakeBackground:reason=>wakeBackgroundOperations\(reason\)/u,'the host supplies the canonical background wake callback');
-assert.match(provider,/budgetMs:background\.integrity\.workBudgetMs/u,'integrity policy must come from the bound coordinator');
 // Update discovery admission is witnessed by application-update-safety (ledger
 // bwc-update-*); the host still supplies the provider state it reads.
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (update-host ports)
@@ -122,15 +98,12 @@ function claimHarness(){
  await t.poll(120000);assert.deepEqual(t.wakes,[1000,0,0],'ordinary session watch does not wake a provider that is idle');
  t.setSyncing(true);await t.poll(120000);assert.deepEqual(t.wakes,[1000,0,0,'session-watch'],'the coarse watch only wakes an already-syncing provider');
 }
-// BS11/17 retain safety-critical boundaries: read-only planning precedes the
-// destructive lease, and startup orphan collection is not replaced by a wake.
-// Background sync waits while offline; coming back online wakes it at once.
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app
 assert.match(app,/requireSyncStatusHost\(\)\.install\(\)/u,'startup installs the checked sync/status event owner');
-
-console.log(JSON.stringify({status:'PASS',suite:'background-work-contract',sharedStateMachine:true,maintenanceEligibility:true,maintenanceClassification:true,blockedBackoff:true,foregroundPreemption:true,suspensionSettlement:true,opportunityDrivenIntegrity:true,leanProviderPort:true,clearLibrarySafetyForeground:true,backgroundDiagnostics:true,authoritativeRebase:true,persistenceHardening:true,sharedRepositoryPolicy:true},null,2));
 
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (thin bridge)
 assert.match(app,/function notifyBackupChange\(change\s*\)\{return BackupProviderBackground\.noteChange\(change\);\}/u,'canonical change notification host bridge is thin');
 // structural: app.html host composition; the host page has no unit harness, and P6.3 covers its wiring with browser tests of the built app (thin bridge)
 assert.match(app,/function flushAutomaticBackups\(reason\s*\)\{return BackupProviderBackground\.flush\(reason\);\}/u,'PWA backup flush bridge is thin');
+
+console.log(JSON.stringify({status:'PASS',suite:'background-work-contract',structuralChecks:17,sessionWatchDelegation:true},null,2));
