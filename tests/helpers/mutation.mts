@@ -29,9 +29,9 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:'update-lease-leaves-with-page',file:'source/core/mutation-coordinator.ts',find:'      state.leaving=true;stopHeartbeat?.();clearLease(state);return true;',replace:'      state.leaving=true;return true;',tests:Object.freeze(['tests/helpers/verification/mutation-coordinator.mts'])}),
   // Behavior witnesses for source checks removed during conversion (D-17 audit).
   Object.freeze({id:"managed-publish-failure-degrades",file:"source/core/managed-recovery.ts",find:"catch(error){input.diagnostics.capture('managed-recovery.publish-present',error,'warn');present=",replace:"catch(error){throw error;present=",tests:Object.freeze(["tests/helpers/verification/managed-recovery.mts"])}),
-  Object.freeze({id:"bring-in-owes-source-publication",file:"source/core/backup-provider.ts",find:"{sourceNeeded:mode==='bring-in'||selected.shared===true,",replace:"{sourceNeeded:false,",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
-  Object.freeze({id:"owed-current-source-stays-pending",file:"source/core/backup-provider.ts",find:"      if(automaticNeeded(selected)){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",replace:"      if(false){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
-  Object.freeze({id:"disconnected-peer-still-owed",file:"source/core/backup-provider.ts",find:"      if(other.id===selected.id||!automaticRecoveryDestination(other))continue;",replace:"      if(other.id===selected.id||!automaticRecoveryDestination(other)||!providerConnected(other))continue;",tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({id:"bring-in-owes-source-publication",file:"source/core/backup-provider.ts",find:"{sourceNeeded:mode==='bring-in'||selected.shared===true,",replace:"{sourceNeeded:false,",tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])}),
+  Object.freeze({id:"owed-current-source-stays-pending",file:"source/core/backup-provider.ts",find:"      if(automaticNeeded(selected)){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",replace:"      if(false){\n        const retryQueued=await markPendingRetry(selected),scheduled=retryQueued&&schedulePendingProviderBackup(selected,1000,{trigger:'managed-recovery-source-current'});",tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])}),
+  Object.freeze({id:"disconnected-peer-still-owed",file:"source/core/backup-provider.ts",find:"      if(other.id===selected.id||!automaticRecoveryDestination(other))continue;",replace:"      if(other.id===selected.id||!automaticRecoveryDestination(other)||!providerConnected(other))continue;",tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])}),
   Object.freeze({id:'shared-base-commits-with-verified-journal',file:'source/core/backup.ts',
     find:'    if(sharedBase&&checkpointId)try{await AppData.restoreJournal.verify(restoreId,freeze({checkpointId,spec:sharedBase}));}catch(error){baseFailure=error;await AppData.restoreJournal.verify(restoreId,null);}\n    else await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n',
     replace:'    await AppData.restoreJournal.verify(restoreId,null);\n    await retireRestoreJournal(restoreId);journalPrepared=false;\n    if(sharedBase&&checkpointId)await AppData.reconciliationBase.write(checkpointId,sharedBase).catch((error:unknown)=>{baseFailure=error;});\n',
@@ -93,7 +93,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({
     id:"exact-restore-does-not-owe-publication",file:"source/core/backup-provider.ts",
     find:"sourceNeeded:mode==='bring-in'||selected.shared===true",replace:"sourceNeeded:true",
-    tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])
+    tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])
   }),
   Object.freeze({
     id:"shared-restore-owes-publication",file:"source/core/backup-provider.ts",
@@ -103,7 +103,7 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({
     id:"bring-in-owes-publication",file:"source/core/backup-provider.ts",
     find:"sourceNeeded:mode==='bring-in'||selected.shared===true",replace:"sourceNeeded:selected.shared===true",
-    tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])
+    tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])
   }),
   Object.freeze({
     id:"note-reference-removal-verifies-persisted-text",file:"source/core/library-clear.ts",
@@ -123,24 +123,24 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({
     id:"exact-restore-identifies-selected-checkpoint",file:"source/core/backup-provider.ts",
     find:"sourceCheckpoint:mode==='restore-version'?row.item.id:''",replace:"sourceCheckpoint:''",
-    tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])
+    tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])
   }),
   Object.freeze({
     id:"restore-queues-newer-source-state",file:"source/core/backup-provider.ts",
     find:"await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){",replace:"await clearPendingRetry(selected);\n      if(false){",
-    tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])
+    tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])
   }),
   Object.freeze({
     id:"restore-queues-disconnected-configured-peer",file:"source/core/backup-provider.ts",
     find:"other.id===selected.id||!automaticRecoveryDestination(other)",replace:"other.id===selected.id||!providerConnected(other)||!automaticRecoveryDestination(other)",
-    tests:Object.freeze(["tests/integration/backup/repository-restore.mjs"])
+    tests:Object.freeze(["tests/helpers/verification/repository-restore.mts"])
   }),
   Object.freeze({id:"restore-preserves-selected-manifest",file:"source/core/backup-provider.ts",
     find:"const digest=await Exports.run('checksum',{value:file.blob},{signal}),checkpointId=file.manifest.checkpoint.checkpointId;assertOrigin?.();",replace:"const digest=await Exports.run('checksum',{value:file.blob},{signal}),checkpointId=retention?.role==='before-restore'&&history[0]?history[0].checkpoint.checkpointId:file.manifest.checkpoint.checkpointId;assertOrigin?.();",
-    tests:Object.freeze(['tests/integration/backup/repository-restore.mjs'])}),
+    tests:Object.freeze(['tests/helpers/verification/repository-restore.mts'])}),
   Object.freeze({id:"restore-safety-copy-preserves-displaced-records",file:"source/core/managed-repository.ts",
     find:"for(const [month,items] of grouped(capture.dailyDocuments,'date'))await materializeStructured('dailyRecordPack',month,freeze([...items]));",replace:"for(const [month,items] of grouped(capture.dailyDocuments,'date'))await materializeStructured('dailyRecordPack',month,freeze(retention?.role==='before-restore'?items.map(item=>({...item,reflection:''})):[...items]));",
-    tests:Object.freeze(['tests/integration/backup/repository-restore.mjs'])}),
+    tests:Object.freeze(['tests/helpers/verification/repository-restore.mts'])}),
   Object.freeze({id:"automatic-cadence-keeps-first-change",file:"source/core/backup-provider.ts",find:"if(!Number.isFinite(state.waitingSince))state.waitingSince=now;",replace:"state.waitingSince=now;",tests:Object.freeze(["tests/helpers/verification/automatic-provider-backup.mts"])}),
   Object.freeze({id:"recovery-holds-every-provider",file:"source/core/backup-provider.ts",find:"const held=[...providers.values()].filter((selected:Provider)=>selected.repository).map((selected:Provider)=>{",replace:"const held=[...providers.values()].filter((selected:Provider)=>selected.repository&&selected.id!=='device-folder').map((selected:Provider)=>{",tests:Object.freeze(["tests/helpers/verification/pending-provider-recovery.mts"])}),
   Object.freeze({id:"pending-receipt-preserves-successor",file:"source/core/backup-recovery-host.ts",find:"if(expected!==undefined&&JSON.stringify(pending)!==JSON.stringify(expected))",replace:"if(false)",tests:Object.freeze(["tests/helpers/verification/pending-provider-recovery.mts"])}),
@@ -157,13 +157,13 @@ const mutations:readonly Mutation[]=Object.freeze([
   Object.freeze({id:"sync-recovery-keeps-managed-sync",file:"source/core/backup-recovery-host.ts",find:"suspendBackground(reason,{preserveManagedSync:reason==='sync'})",replace:"suspendBackground(reason,{preserveManagedSync:false})",tests:Object.freeze(["tests/helpers/verification/backup-recovery-host.mts"])}),
   Object.freeze({id:"retry-clear-failure-preserves-obligation",file:"source/core/backup-provider.ts",find:"AppDiagnostics.capture('backup-provider.pending-retry-clear',error,'warn');return false;",replace:"AppDiagnostics.capture('backup-provider.pending-retry-clear',error,'warn');return true;",tests:Object.freeze(["tests/helpers/verification/pending-provider-recovery.mts"])}),
   Object.freeze({id:"forget-retires-pending-obligation",file:"source/core/backup-provider.ts",find:"handoffSessions.delete(selected.id);await clearPendingRetry(selected);providerBackground(selected).clearAllScheduled();",replace:"handoffSessions.delete(selected.id);providerBackground(selected).clearAllScheduled();",tests:Object.freeze(["tests/helpers/verification/pending-provider-recovery.mts"])}),
-  Object.freeze({"id":"exact-restore-retires-superseded-intent","file":"source/core/backup-provider.ts","find":"await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","replace":"await Promise.resolve();\n      if(automaticNeeded(selected)){","tests":Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({"id":"exact-restore-retires-superseded-intent","file":"source/core/backup-provider.ts","find":"await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","replace":"await Promise.resolve();\n      if(automaticNeeded(selected)){","tests":Object.freeze(["tests/helpers/verification/repository-restore.mts"])}),
   Object.freeze({"id":"unavailable-pending-read-fails-closed","file":"source/core/backup-recovery-host.ts","find":"catch(error){input.diagnostics.capture('backup.pending-provider-read',error,'error');throw error;}","replace":"catch(error){input.diagnostics.capture('backup.pending-provider-read',error,'error');return normalizePending(null);}","tests":Object.freeze(["tests/helpers/verification/backup-recovery-host.mts"])}),
   Object.freeze({"id":"pending-receipt-requires-source-revision","file":"source/core/backup-provider.ts","find":"return !Number.isFinite(required)||Number.isFinite(completed)&&completed>=required;","replace":"return true;","tests":Object.freeze(["tests/helpers/verification/pending-provider-recovery.mts"])}),
   Object.freeze({"id":"foreground-release-rediscovers-new-work","file":"source/core/repository-background.ts","find":"foreground=null;resolveRelease?.();resumeTimers();wake('foreground');","replace":"foreground=null;resolveRelease?.();resumeTimers();","tests":Object.freeze(["tests/helpers/verification/repository-background.mts"])}),
   Object.freeze({"id":"older-backoff-preserves-new-urgent-deadline","file":"source/core/backup-provider.ts","find":"backoff&&!newer&&!preserve?'replace':'earliest'","replace":"backoff?'replace':'earliest'","tests":Object.freeze(["tests/helpers/verification/automatic-provider-backup.mts"])}),
   Object.freeze({"id":"same-revision-failure-enforces-backoff","file":"source/core/backup-provider.ts","find":"backoff&&!newer&&!preserve?'replace':'earliest'","replace":"'earliest'","tests":Object.freeze(["tests/helpers/verification/automatic-provider-backup.mts"])}),
-  Object.freeze({"id":"restore-clears-before-renewing-source-intent","file":"source/core/backup-provider.ts","find":"await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","replace":"if(!automaticNeeded(selected))await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","tests":Object.freeze(["tests/integration/backup/repository-restore.mjs"])}),
+  Object.freeze({"id":"restore-clears-before-renewing-source-intent","file":"source/core/backup-provider.ts","find":"await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","replace":"if(!automaticNeeded(selected))await clearPendingRetry(selected);\n      if(automaticNeeded(selected)){","tests":Object.freeze(["tests/helpers/verification/repository-restore.mts"])}),
   Object.freeze({"id":"restore-journal-prepare-is-strict","file":"source/core/repository-journals.ts","find":"{strict:true,abortMessage:'restore journal preparation aborted'}","replace":"{strict:false,abortMessage:'restore journal preparation aborted'}","tests":["tests/helpers/verification/repository-journals.mts"]}),
   Object.freeze({"id":"library-journal-prepare-is-strict","file":"source/core/repository-journals.ts","find":"{strict:true,abortMessage:'Library-clear journal preparation aborted'}","replace":"{strict:false,abortMessage:'Library-clear journal preparation aborted'}","tests":["tests/helpers/verification/repository-journals.mts"]}),
   Object.freeze({"id":"restore-journal-phase-is-strict","file":"source/core/repository-journals.ts","find":"{strict:true,abortMessage:'restore journal phase update aborted'}","replace":"{strict:false,abortMessage:'restore journal phase update aborted'}","tests":["tests/helpers/verification/repository-journals.mts"]}),
@@ -311,9 +311,9 @@ const witnesses:Readonly<Record<string,readonly string[]>>={
   "note-reference-removal-verifies-persisted-text": ["assert.match(String(rejection?.message||''),/Note reference removal verification failed/u,fault+' readback must refuse attachment deletion');"],
   "note-reference-removal-verifies-whole-record": ["assert.match(String(rejection?.message||''),/Note reference removal verification failed/u,fault+' readback must refuse attachment deletion');"],
   "note-reference-removal-verifies-links": ["assert.match(String(rejection?.message||''),/Note reference removal verification failed/u,fault+' readback must refuse attachment deletion');"],
-  "exact-restore-identifies-selected-checkpoint": ["assert.deepEqual([providerRestore.convergence.source.status,providerRestore.convergence.source.unchanged,providerRestore.convergence.source.checkpoint],['completed',true,checkpointId]);"],
-  "restore-queues-newer-source-state": ["assert.deepEqual([restored.convergence.source.status,restored.convergence.source.retryQueued,restored.convergence.source.scheduled],['pending',true,true],'the restored location owes a backup of the result and has one scheduled');"],
-  "restore-queues-disconnected-configured-peer": ["assert.deepEqual(restored.convergence.others.map(row=>[row.id,row.status,row.queued,row.scheduled]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"],
+  "exact-restore-identifies-selected-checkpoint": ["assert.deepEqual([at(providerRestore,'convergence','source','status'),at(providerRestore,'convergence','source','unchanged'),at(providerRestore,'convergence','source','checkpoint')],['completed',true,checkpointId]);"],
+  "restore-queues-newer-source-state": ["assert.deepEqual([at(restored,'convergence','source','status'),at(restored,'convergence','source','retryQueued'),at(restored,'convergence','source','scheduled')],['pending',true,true],'the restored location owes a backup of the result and has one scheduled');"],
+  "restore-queues-disconnected-configured-peer": ["assert.deepEqual(jsonArray(at(restored,'convergence','others')).map(row=>[field(row,'id'),field(row,'status'),field(row,'queued'),field(row,'scheduled')]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"],
   "restore-preserves-selected-manifest": ["assert.deepEqual(new Uint8Array(await selected.blob.arrayBuffer()),originalHistoricalManifestBytes,'restore preserves the selected manifest bytes, including on failure');"],
   "restore-safety-copy-preserves-displaced-records": ["assert.deepEqual(records,displacedDays,'restoring the protected version recovers the exact displaced Saved Days');"],
   "sync-keeps-the-other-edit": [

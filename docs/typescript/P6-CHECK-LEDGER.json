@@ -1348,7 +1348,7 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
       "assert.equal(preparationRebaseCalls,1,'Successful managed Combine must atomically rebase backup acceleration metadata before later publication.');"
      ],
@@ -1367,7 +1367,7 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
       "assert.equal(preparationRebaseCalls,rebasesBeforeExact+1,'Successful managed Replace must atomically rebase backup acceleration metadata before reporting success.');"
      ],
@@ -1871,9 +1871,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.rejects(runtime.repository.bringIn(await runtime.repository.inspect(manifest,readObject,{interactive:false,committed:true})),{code:'BACKUP_CANONICAL_CAPTURE_INCOMPLETE'},'an incomplete canonical capture cannot become the restore safety copy');"
+      "assert.rejects(repository.bringIn(await repository.inspect(manifest,readObject,{interactive:false,committed:true})),{code:'BACKUP_CANO"
      ],
      "file": "source/core/backup.ts",
      "find": "createCanonicalCheckpointWithInspection({assumeFlushed:true,requireCanonicalComplete:true})",
@@ -1909,7 +1909,7 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
       "assert.match(outcome,/Choose a version to restore\\. Nothing was changed\\./u);"
      ],
@@ -1985,9 +1985,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.deepEqual(offered.choices.map(choice=>choice.value),['missing','combine'],'a rescue-partial backup file cannot offer exact replacement');"
+      "assert.deepEqual(jsonArray(at(offered,'choices')).map(choice=>field(choice,'value')),['missing','combine'],'a rescue-partial backup file cannot offer exact replacement');"
      ],
      "file": "source/core/backup.ts",
      "find": "exactCapable=captureAuthority==='canonical-complete'&&!!parsed&&!!parsed.protectedCheckpointManifest",
@@ -2004,9 +2004,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.ok(offered.details.some(line=>/saved while browser storage was failing/u.test(line)),'the person is told why Replace is missing');"
+      "assert.ok(jsonArray(at(offered,'details')).some(line=>/saved while browser storage was failing/u.test(text(line))),'the person is told why Replace is missing');"
      ],
      "file": "source/core/backup.ts",
      "find": "rescuePartial=captureAuthority==='rescue-partial'",
@@ -2087,7 +2087,7 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
       "assert.deepEqual(managedProviderRecoveryEvents,['mutation-enter','suspend:restore-version','quiesce-enter','settle:restore-version','quiesce-exit','quiesce-enter','settle:restore-version','rebuild:restore-version','quiesce-exit','mutation-exit','resume:provider-qa'],'slow external safety I/O stays outside both short quiescence windows');"
      ],
@@ -2172,7 +2172,7 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
       "assert.deepEqual(managedProviderRecoveryEvents,['mutation-enter','suspend:restore-version','quiesce-enter','settle:restore-version','quiesce-exit','quiesce-enter','settle:restore-version','rebuild:restore-version','quiesce-exit','mutation-exit','resume:provider-qa'],'slow external safety I/O stays outside both short quiescence windows');"
      ],
@@ -2504,9 +2504,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.deepEqual(restored.convergence.others.map(row=>[row.id,row.status,row.queued,row.scheduled]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
+      "assert.deepEqual(jsonArray(at(restored,'convergence','others')).map(row=>[field(row,'id'),field(row,'status'),field(row,'queued'),field(row,'scheduled')]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
      ],
      "file": "source/core/backup-provider.ts",
      "find": "try{if(selected.automaticConfigured?.()===true)return true;}catch",
@@ -2523,9 +2523,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.deepEqual(restored.convergence.others.map(row=>[row.id,row.status,row.queued,row.scheduled]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
+      "assert.deepEqual(jsonArray(at(restored,'convergence','others')).map(row=>[field(row,'id'),field(row,'status'),field(row,'queued'),field(row,'scheduled')]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
      ],
      "file": "source/core/backup-provider.ts",
      "find": "      if(other.id===selected.id||!automaticRecoveryDestination(other))continue;",
@@ -2542,9 +2542,9 @@
    "disposition": "replaced",
    "proofs": [
     {
-     "test": "tests/integration/backup/repository-restore.mjs",
+     "test": "tests/helpers/verification/repository-restore.mts",
      "assertions": [
-      "assert.equal(unrecorded.convergence.status,'pending','a peer whose obligation could not be written keeps the restore pending');"
+      "assert.equal(at(unrecorded,'convergence','status'),'pending','a peer whose obligation could not be written keeps the restore pending');"
      ],
      "file": "source/core/backup-provider.ts",
      "find": "peerFailed=convergence.others.find(row=>row.queued!==true),",
