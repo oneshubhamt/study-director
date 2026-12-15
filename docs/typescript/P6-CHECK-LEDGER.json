@@ -2238,6 +2238,347 @@
      "replace": "(persistenceSuppressed()||persistence.recoveryQuiesced())&&false"
     }
    ]
+  },
+  {
+   "id": "mrc-history-excludes-quarantined",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Version History leaves out every checkpoint that depends on an object integrity checks quarantined",
+   "original": "/function projectManagedRepositoryHistory\\s*\\(rowsValue\\s*,source\\s*,\\s*\\{now\\s*=new Date\\s*\\(\\s*\\)\\s*,quarantinedObjectIds\\s*=null\\}\\s*=\\s*\\{\\}\\s*\\)[\\s\\S]*filter\\s*\\(row\\s*=>!row\\s*\\.manifest\\s*\\.objects\\s*\\.some\\s*\\(entry\\s*=>quarantined\\s*\\.has\\s*\\(entry\\s*\\.objectId\\s*\\)\\s*\\)\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.equal(quarantinedDeviceHistory.length,0,'Version History must not advertise a managed location that depends on an object already quarantined by repository integrity checks.');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "}).filter(row=>!row.manifest.objects.some(entry=>quarantined.has(entry.objectId)));",
+     "replace": "});"
+    }
+   ]
+  },
+  {
+   "id": "mrc-history-retention-projection",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Version History lists only the checkpoints retention keeps, before obsolete files are deleted",
+   "original": "/function projectManagedRepositoryHistory[\\s\\S]*selectRepositoryRetention\\s*\\(normalized\\s*,\\s*\\{now\\}\\s*\\)[\\s\\S]*\\[\\s*\\.\\s*\\.\\s*\\.selection\\s*\\.retained\\]/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.equal(sameProviderDuplicate.length,1,'Version History must expose only the newest retained same-day checkpoint even before obsolete physical files are deleted.');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "  return freeze([...selection.retained].sort(",
+     "replace": "  return freeze([...normalized].sort("
+    }
+   ]
+  },
+  {
+   "id": "mrc-safety-inside-file-job",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "the Before restore publication runs inside the restore's own file job (awaiting that job again deadlocks)",
+   "original": "/const publishCheckpoint\\s*=retention\\?\\s*\\.role\\s*=\\s*=\\s*='before-restore'\\?RepositoryCheckpointPipeline\\s*\\.publishInline:RepositoryCheckpointPipeline\\s*\\.publish/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.ok(result,JSON.stringify({clock:clock.now(),awaiting:h.state.awaitingUploadProgress"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "?RepositoryCheckpointPipeline.publishInline:RepositoryCheckpointPipeline.publish;",
+     "replace": "?RepositoryCheckpointPipeline.publish:RepositoryCheckpointPipeline.publish;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-inspect-managed-recovery",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a managed restore inspects the chosen checkpoint with its managed-recovery orchestration and progress",
+   "original": "/RepositoryCheckpointPipeline\\s*\\.inspect\\s*\\(row\\s*\\.manifest\\s*,readObject\\s*,\\s*\\{interactive:!quiet\\s*,signal:operation\\s*\\.signal\\s*,committed:true\\s*,sharedHead\\s*,managedRecovery\\s*,managedProgress:onProgress\\s*,\\s*\\.\\s*\\.\\s*\\.\\s*\\(note&&mode\\s*=\\s*=\\s*='bring-in'\\?\\s*\\{note\\}:\\s*\\{\\}\\s*\\)\\}\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/sync-shared-base.mjs",
+     "assertions": [
+      "assert.equal(restored.convergence?.source?.shared,true,'the restore came from Drive');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "committed:true,sharedHead,managedRecovery,managedProgress:onProgress",
+     "replace": "committed:true,sharedHead,managedProgress:onProgress"
+    }
+   ]
+  },
+  {
+   "id": "mrc-candidate-carries-orchestration",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a managed repository candidate runs its restore through managed recovery rather than the plain exclusive path",
+   "original": "/async function runRestoreMutation\\s*\\(stored\\s*,kind\\s*,signal\\s*,operation\\s*\\)[\\s\\S]*candidateSnapshotState\\s*\\(stored\\s*\\)[\\s\\S]*provenance\\s*\\.managedRecovery[\\s\\S]*if\\s*\\(managed\\s*\\)return managed[\\s\\S]*return runExclusive\\s*\\(kind/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/sync-shared-base.mjs",
+     "assertions": [
+      "assert.equal(restored.convergence?.source?.shared,true,'the restore came from Drive');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "if(managed)return managed(freeze({kind,apply}));",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "mrc-retry-intent-hook",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "configured pending-backup hooks are kept and wake each location; without them owed backups are never retried",
+   "original": "/function configurePendingBackupRetry[\\s\\S]*pendingRetryHooks\\s*=Object\\s*\\.freeze/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.publishedAt.length,1,'signing in catches up on changes made since the last Drive backup');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "pendingRetryHooks=Object.freeze({read:config.read,mark:config.mark,clear:config.clear});",
+     "replace": "pendingRetryHooks=null;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-convergence-admission",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "convergence uploads run through the shared background admission with no housekeeping deadline and with its cancellation signal",
+   "original": "/background\\.registerJob\\('convergence'[\\s\\S]*background\\.beginBackground\\('convergence',\\{budgetMs:0[\\s\\S]*retryPendingProviderBackup\\(selected,\\{signal:scope\\.signal\\}\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/automatic-provider-backup.mts",
+     "assertions": [
+      "assert.equal(t.publishedAt.length,1,'signing in catches up on changes made since the last Drive backup');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "background.beginBackground('convergence',{budgetMs:0",
+     "replace": "background.beginBackground('convergence',{budgetMs:1"
+    },
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(t.stats().writes,2,'release permits each owed destination to publish once');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "retryPendingProviderBackup(selected,{signal:scope.signal})",
+     "replace": "retryPendingProviderBackup(selected,{})"
+    }
+   ]
+  },
+  {
+   "id": "mrc-absence-retires",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a location with nothing owed and nothing due ends convergence idle and does no work",
+   "original": "/status:'idle',reason:'none'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/pending-provider-recovery.mts",
+     "assertions": [
+      "assert.equal(t.stats().reads,1);assert.equal(t.stats().writes,0);assert.equal(t.clock.pending(),0);assert.equal(t.traces.length,0);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(!owed&&!automaticNeeded(selected)&&!syncDue){resetConvergenceRetry(selected);return freeze({status:'idle',reason:'none'});}",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "mrc-history-metadata-only",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "opening Version History never starts a publication of pending data",
+   "original": "/async function historyRepositoryProvider[\\s\\S]{0,1200}retryPendingProviderBackup\\(selected\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.ok(predicate(),'production I/O did not settle');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "beginForegroundView(selected,'history',`Reading backup versions from ",
+     "replace": "void retryPendingProviderBackup(selected);beginForegroundView(selected,'history',`Reading backup versions from "
+    }
+   ]
+  },
+  {
+   "id": "mrc-integrity-allowance",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "an integrity scan stops at its work allowance after its saved progress",
+   "original": "/background\\.createIntegrityScheduler\\(freeze\\(\\{[\\s\\S]*budgetMs:background\\.integrity\\.workBudgetMs,budgetCode:'REPOSITORY_INTEGRITY_BUDGET'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.equal(budgetYields.length,1,'a scan past its work allowance yields after its saved progress');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "budgetMs:background.integrity.workBudgetMs,budgetCode:'REPOSITORY_INTEGRITY_BUDGET'",
+     "replace": "budgetMs:1e12,budgetCode:'REPOSITORY_INTEGRITY_BUDGET'"
+    }
+   ]
+  },
+  {
+   "id": "mrc-ancestry-not-slot-bounded",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "note ancestry is not cut to the retention slot count",
+   "original": "/reconciliationAncestorIds\\s*\\.length>REPOSITORY_RETENTION_POLICY\\s*\\.normalLimit|out\\s*\\.length<REPOSITORY_RETENTION_POLICY\\s*\\.normalLimit/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.deepEqual(deepLineagePublication.manifest.reconciliationAncestorIds,expectedDeepLineage,'a new checkpoint must inherit its verified parent ancestry even after retention has pruned the intermediate manifests');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "if(ancestryBytes+added>REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES)return false;",
+     "replace": "if(ancestryBytes+added>REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES||out.length>=REPOSITORY_RETENTION_POLICY.normalLimit)return false;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-ancestry-inherited",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a checkpoint inherits its verified parent's ancestry across pruned manifests (the byte bound is not separately exercised)",
+   "original": "/function repositoryReconciliationAncestors\\s*\\(history\\s*,baseId\\s*\\)[\\s\\S]*ancestryBytes\\+added>REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES[\\s\\S]*manifest\\s*\\.reconciliationAncestorIds/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.ok(retainedLineage.at(-1).reconciliationAncestorIds.length>=3,'The newest retained checkpoint must carry enough ancestry IDs for realistic three-device lag.');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "const inherited=Array.isArray(manifest.reconciliationAncestorIds)&&manifest.reconciliationAncestorIds.length?manifest.reconciliationAncestorIds as readonly string[]:(manifest.reconciliationBaseId?[manifest.reconciliationBaseId]:[]);",
+     "replace": "const inherited=manifest.reconciliationBaseId?[manifest.reconciliationBaseId]:[];"
+    }
+   ]
+  },
+  {
+   "id": "mrc-ancestry-byte-bounded",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "note ancestry is bounded by bytes, not retention slots (slot bounding is what the witness rejects)",
+   "original": "/REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES[^\\n]*normalLimit|repositoryReconciliationAncestors[\\s\\S]{0,1200}REPOSITORY_RETENTION_POLICY\\s*\\.normalLimit/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-checkpoint.mjs",
+     "assertions": [
+      "assert.deepEqual(deepLineagePublication.manifest.reconciliationAncestorIds,expectedDeepLineage,'a new checkpoint must inherit its verified parent ancestry even after retention has pruned the intermediate manifests');"
+     ],
+     "file": "source/core/managed-repository.ts",
+     "find": "if(ancestryBytes+added>REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES)return false;",
+     "replace": "if(ancestryBytes+added>REPOSITORY_RECONCILIATION_ANCESTRY_MAX_BYTES||out.length>=REPOSITORY_RETENTION_POLICY.normalLimit)return false;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-recovery-destination",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a recovery owes a backup to every configured automatic location",
+   "original": "/function automaticRecoveryDestination\\s*\\(selected\\s*\\)[\\s\\S]*selected\\s*\\.automaticConfigured\\?\\s*\\.\\s*\\(\\s*\\)\\s*=\\s*=\\s*=true[\\s\\S]*automaticEnabled\\s*\\(selected\\s*\\)\\|\\|connectedOnceByProvider\\s*\\.has\\s*\\(selected\\s*\\.id\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.deepEqual(restored.convergence.others.map(row=>[row.id,row.status,row.queued,row.scheduled]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "try{if(selected.automaticConfigured?.()===true)return true;}catch",
+     "replace": "try{}catch"
+    }
+   ]
+  },
+  {
+   "id": "mrc-peers-recorded-and-scheduled",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a successful recovery records and schedules what each other automatic location owes",
+   "original": "/async function queueOtherLocations\\s*\\(selected\\s*\\)[\\s\\S]*other\\s*\\.id\\s*=\\s*=\\s*=selected\\s*\\.id\\|\\|!automaticRecoveryDestination\\s*\\(other\\s*\\)[\\s\\S]*markPendingRetry\\s*\\(other\\s*\\)[\\s\\S]*schedulePendingProviderBackup\\s*\\(other,1000,\\s*\\{trigger:'managed-recovery-peer'\\s*\\}\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.deepEqual(restored.convergence.others.map(row=>[row.id,row.status,row.queued,row.scheduled]),[['peer-qa','pending',true,true]],'the other location is recorded and scheduled too');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "      if(other.id===selected.id||!automaticRecoveryDestination(other))continue;",
+     "replace": "      continue;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-peer-failure-pending",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a recovery whose peer obligation could not be written stays pending",
+   "original": "/async function managedProviderPresent\\s*\\(selected\\s*,result\\s*,[\\s\\S]*peerFailed\\s*=convergence\\s*\\.others\\s*\\.find\\s*\\(row\\s*=>row\\s*\\.queued!\\s*=\\s*=true\\s*\\),ready\\s*=sourceReady&&!peerFailed[\\s\\S]*peerFailed\\s*\\.label[\\s\\S]*status:ready\\?'completed':'pending'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.equal(unrecorded.convergence.status,'pending','a peer whose obligation could not be written keeps the restore pending');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "peerFailed=convergence.others.find(row=>row.queued!==true),",
+     "replace": "peerFailed=undefined,"
+    }
+   ]
+  },
+  {
+   "id": "mrc-rebase-epoch",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "an authoritative rebase retires every staged preparation unit and starts a new canonical epoch with one fresh stamp, in one readwrite transaction (rollback of a failed rebase is not separately exercised)",
+   "original": "/async function rebaseBackupPreparationState\\(\\)[\\s\\S]*unit='\\*'[\\s\\S]*view\\.put\\('canonicalMutationEpoch'[\\s\\S]*view\\.put\\('backupPreparationUnitPrefix'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/canonical-mutation-epoch.mts",
+     "assertions": [
+      "assert.deepEqual(units.map(row=>row.unit),['*'],'and replaces every staged preparation unit with one fresh stamp');"
+     ],
+     "file": "source/core/repositories.ts",
+     "find": "updatedAt=epoch.committedAt,unit='*';\n          for(const entry of existing)view.remove('backupPreparationUnitPrefix',entry!.suffix);",
+     "replace": "updatedAt=epoch.committedAt,unit='*';\n"
+    },
+    {
+     "test": "tests/helpers/verification/canonical-mutation-epoch.mts",
+     "assertions": [
+      "assert.notEqual(after.token,before.token,'the rebase starts a new canonical mutation epoch');"
+     ],
+     "file": "source/core/repositories.ts",
+     "find": "view.put('canonicalMutationEpoch',epoch,{updatedAt:epoch.committedAt});",
+     "replace": ""
+    }
+   ]
   }
  ]
 }
