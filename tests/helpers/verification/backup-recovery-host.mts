@@ -503,4 +503,22 @@ const folder=entryAt('device-folder','Device Folder'),drive=entryAt('google-driv
   assert.equal(sourceRevision('2026-09-20T12:00:00.000Z','2026-09-20T11:00:00.000Z'),'2026-09-20T12:00:00.000Z','a newer mirrored save outranks an older in-memory one');
   assert.equal(sourceRevision('not a date','2026-09-20T11:00:00.000Z'),'2026-09-20T11:00:00.000Z','an unreadable mirror is ignored');
 }
+// The Backup runtime's persistence adapter passes a strict Active Session read
+// through unchanged, so a backup never captures an older rescue copy in place
+// of an unreadable canonical session.
+{
+  const loads:unknown[][]=[];let ports:unknown=null;
+  const stub=freeze({}),fn=()=>undefined;
+  const module=freeze({format:'study-director.backup-module',contractVersion:1,createRuntime:(input:unknown)=>{ports=field(input,'ports');return freeze({format:'study-director.backup-runtime',contractVersion:1,providers:stub});}});
+  method(BackupRecoveryHost,'createRuntime')(freeze({
+    module,configuration:stub,journalFence:stub,storageHealthKey:'health',storageGeneration:()=>0,files:stub,processing:stub,protection:stub,backgroundAvailable:()=>true,
+    appData:freeze({local:freeze({getJson:()=>null}),mutationEpoch:freeze({eligible:()=>true,read:async()=>null}),dailyRecords:freeze({datasetRevision:()=>0}),deletionRecovery:freeze({savedDays:async()=>[],notes:async()=>[],attachments:async()=>[]}),
+      activeSession:freeze({load:async(...args:unknown[])=>{loads.push(args);return freeze({ok:true,value:null,error:null,storage:freeze({idb:true})});}})}),
+    storageHealth:freeze({snapshot:()=>freeze({lastLocalSaveAt:null})}),personal:freeze({data:freeze({exportData:async()=>stub}),inputValue:()=>null}),assets:freeze({list:async()=>[]}),
+    referenceRevision:()=>0,mutationGeneration:()=>0,baseline:stub,codecs:stub,reconciliation:stub,noteReconciliation:stub,recoveryNotes:stub,session:stub,domain:stub,view:stub,events:stub,
+    verifiedRecovery:stub,interactions:stub,operations:stub,environment:stub,diagnostics:freeze({capture:fn})
+  }));
+  await method(field(ports,'persistence'),'activeSessionLoad')(0,freeze({strict:true}));
+  assert.deepEqual(loads,[[0,{strict:true}]],'the Backup runtime adapter forwards a strict Active Session read unchanged');
+}
 console.log(JSON.stringify({status:'PASS',suite:'backup-recovery-host',oneVersionHistory:true,noteVersionsReadOnce:true,combinedNoteVersions:true,providerScopedRecovery:true,noCrossProviderDiscovery:true,replaceAndCombine:true,durableProviderRetry:true,pendingMutationFailClosed:true,managedRecoveryLifecycle:true,syncKeepsManagedSync:true,closeDoesNotCancel:true,reopenReattaches:true,cancelSourceScoped:true},null,2));
