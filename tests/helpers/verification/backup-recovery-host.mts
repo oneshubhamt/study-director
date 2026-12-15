@@ -194,6 +194,26 @@ const recoverySettlements=attachmentSettlementOptions.slice(settlementStart);ass
   assert.equal(recoveryOk(synced),true);await host.managedRecovery(recoverySpec);
   assert.deepEqual(suspensions.slice(start),[['sync',true],['restore-version',false]],'only a sync recovery keeps its own managed sync');assert.equal(suspended,0);
 }
+// A recovery a location starts runs through the same coordinator: automatic
+// backups pause before anything is applied.
+{
+  const start=events.length,result=await method(providerHooks.recovery,'run')(recoverySpec),steps=events.slice(start);
+  assert.ok(steps.indexOf('suspend')>=0&&steps.indexOf('suspend')<steps.indexOf('apply'),'a provider recovery pauses automatic backups before it applies');
+  assert.equal(jsonString(field(field(field(result,'managedRecovery'),'present'),'status')),'completed');assert.equal(suspended,0);
+}
+// Recovery quiescence stops the timer before recovery work runs, and resumes it
+// with the frozen interval once the mutation lock settles.
+{
+  const calls:string[]=[];let settle=()=>{};const settled=new Promise<void>(resolve=>{settle=resolve;});
+  const quiescence=method(BackupRecoveryHost,'createQuiescence')(freeze({cancelPendingLiveDraftSave:()=>calls.push('cancel-draft'),clock:freeze({nowMs:()=>1000}),
+    timer:freeze({stopExecution:()=>calls.push('timer-stop'),resumeAfterPrimaryRestore:(value:unknown)=>calls.push(`timer-resume:${String(field(value,'frozenSinceMs'))}`)}),
+    richText:freeze({quiesce:async(operation:()=>Promise<unknown>)=>{calls.push('rich-text');return operation();}}),
+    mutation:freeze({settled:()=>settled,active:()=>false}),handoff:freeze({frozen:()=>false}),diagnostics:freeze({capture:()=>{}})}));
+  await method(quiescence,'run')(async()=>{calls.push('operation');});
+  assert.deepEqual(calls,['cancel-draft','timer-stop','rich-text','operation'],'the timer stops before recovery work runs');
+  settle();await nextTurn();
+  assert.equal(calls.at(-1),'timer-resume:1000','the timer resumes with its frozen interval once the mutation lock settles');
+}
 // Background work already running when a restore starts finishes first:
 // nothing is saved or replaced until it has.
 {

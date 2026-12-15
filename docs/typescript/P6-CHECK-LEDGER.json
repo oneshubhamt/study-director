@@ -2077,6 +2077,167 @@
    "original": "/checkpoint-selection-start|repository\\.choose|chooseCheckpoint/u",
    "disposition": "retired",
    "reason": "Ban on a retired chooser. A version is chosen in Version History: backup-recovery-host restores the chosen version from where it is held, and repository-restore refuses a restore with no chosen version (brux-restore-needs-chosen-version)."
+  },
+  {
+   "id": "mrc-coordinator-order",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "A recovery takes the mutation lock, pauses automatic backups, quiesces and settles before the safety version, and rebuilds before releasing",
+   "original": "/input\\s*\\.mutation\\s*\\.run\\s*\\('managed-recovery'[\\s\\S]*automaticBackup\\s*\\.suspend[\\s\\S]*lifecycle\\s*\\.quiesce[\\s\\S]*lifecycle\\s*\\.settle[\\s\\S]*spec\\s*\\.createSafety\\s*\\(\\s*\\)[\\s\\S]*verifiedSafety\\s*\\(safety\\s*\\)[\\s\\S]*spec\\s*\\.apply\\s*\\(\\s*\\)[\\s\\S]*lifecycle\\s*\\.rebuild[\\s\\S]*spec\\s*\\.publishPresent/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.deepEqual(managedProviderRecoveryEvents,['mutation-enter','suspend:restore-version','quiesce-enter','settle:restore-version','quiesce-exit','quiesce-enter','settle:restore-version','rebuild:restore-version','quiesce-exit','mutation-exit','resume:provider-qa'],'slow external safety I/O stays outside both short quiescence windows');"
+     ],
+     "file": "source/core/managed-recovery.ts",
+     "find": "await input.lifecycle.settle(spec.kind);",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "mrc-host-binds-hold",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "The host's recovery holds every location's automatic work, waits for it to settle, and keeps only a sync's own sync",
+   "original": "/managedRecovery\\s*\\.createCoordinator\\s*\\(freeze\\s*\\(\\s*\\{[\\s\\S]*automaticBackup:freeze\\s*\\(\\s*\\{[\\s\\S]*suspend:async reason\\s*=>\\s*\\{[\\s\\S]*const held\\s*=input\\s*\\.providers\\s*\\.suspendBackground\\s*\\(reason,\\{preserveManagedSync:reason==='sync'\\}\\);[\\s\\S]*await held\\s*\\.settled[\\s\\S]*resume:held\\s*=>held\\s*\\.release\\s*\\(\\s*\\)[\\s\\S]*lifecycle:freeze\\s*\\(\\s*\\{settle:\\s*\\(kind\\s*,options\\s*\\)\\s*=>settleRecoveryState\\s*\\(options\\s*\\)\\s*,quiesce:operation\\s*=>input\\s*\\.lifecycle\\s*\\.quiesce\\s*\\(operation\\s*\\)\\s*,rebuild:\\s*\\(\\s*\\)\\s*=>rebuildRecoveryState\\s*\\(\\s*\\)\\s*,revision:\\s*\\(\\s*\\)\\s*=>input\\s*\\.sourceRevision\\s*\\(\\s*\\)\\}[\\s\\S]*mutation:freeze\\s*\\(\\s*\\{run:\\s*\\(kind\\s*,operation\\s*\\)\\s*=>input\\s*\\.mutation\\s*\\.run/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.deepEqual(events.slice(start).filter(event=>['plan-flush','notes-flush','apply'].includes(event)),[],'nothing happens while background work is still running');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "await held.settled;",
+     "replace": "void held.settled;"
+    },
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.deepEqual(suspensions.slice(start),[['sync',true],['restore-version',false]],'only a sync recovery keeps its own managed sync');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "suspendBackground(reason,{preserveManagedSync:reason==='sync'})",
+     "replace": "suspendBackground(reason,{preserveManagedSync:false})"
+    }
+   ]
+  },
+  {
+   "id": "mrc-provider-recovery-coordinated",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "A recovery a location starts runs through the same coordinator",
+   "original": "/input\\s*\\.providers\\s*\\.configureManagedRecovery\\s*\\(freeze\\s*\\(\\s*\\{run:spec\\s*=>coordinator\\s*\\.execute\\s*\\(spec\\s*\\)\\}\\s*\\)\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.ok(steps.indexOf('suspend')>=0&&steps.indexOf('suspend')<steps.indexOf('apply'),'a provider recovery pauses automatic backups before it applies');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "configureManagedRecovery(freeze({run:spec=>coordinator.execute(spec)}))",
+     "replace": "configureManagedRecovery(freeze({run:spec=>spec.apply()}))"
+    }
+   ]
+  },
+  {
+   "id": "mrc-review-checkpoint-keeps-session",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Review is checkpointed before the safety version; a session-keeping recovery does not rewrite the protected session at final settlement",
+   "original": "/async function settleRecoveryState\\s*\\(options\\s*=\\s*\\{\\}\\s*\\)[\\s\\S]*const keepsActiveSession=options\\.phase==='final'&&options\\.keepsActiveSession===true[\\s\\S]*settleAttachmentWriters\\s*\\(\\s*\\{allowDuringRecoveryQuiescence:true,checkpointReview:!keepsActiveSession\\}\\s*\\)[\\s\\S]*flushPlanDraft\\s*\\(\\s*\\)[\\s\\S]*flushNotes\\s*\\(\\s*\\)[\\s\\S]*deletionRecoveryFlush\\s*\\(\\s*\\)[\\s\\S]*activeSessionSettled\\s*\\(\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.deepEqual(options.map(value=>field(value,'checkpointReview')),[true,false],'a keep-session recovery checkpoints Review before safety but final settlement must not rewrite the protected active-session revision');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "const keepsActiveSession=options.phase==='final'&&options.keepsActiveSession===true;",
+     "replace": "const keepsActiveSession=false;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-safety-outside-quiescence",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "The slow safety publication runs between two short quiescence windows, not inside one",
+   "original": "/recovery-preflight-quiesce-enter[\\s\\S]*recovery-preflight-quiesce-complete[\\s\\S]*external-safety-start[\\s\\S]*external-safety-complete[\\s\\S]*recovery-commit-quiesce-enter/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.deepEqual(managedProviderRecoveryEvents,['mutation-enter','suspend:restore-version','quiesce-enter','settle:restore-version','quiesce-exit','quiesce-enter','settle:restore-version','rebuild:restore-version','quiesce-exit','mutation-exit','resume:provider-qa'],'slow external safety I/O stays outside both short quiescence windows');"
+     ],
+     "file": "source/core/managed-recovery.ts",
+     "find": "await input.lifecycle.settle(spec.kind);",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "mrc-cancel-active-location",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Cancel stops the shared import and the active location's operation",
+   "original": "/function cancelActive[\\s\\S]*input\\s*\\.cancellation\\s*\\.cancelImport[\\s\\S]*if\\s*\\(activeSourceId\\s*\\)\\s*\\{try\\s*\\{input\\s*\\.providers\\s*\\.cancelForeground\\s*\\([^,]+\\s*,activeSourceId\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.ok(providerCancelCalls>cancelBefore.provider);"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "if(activeSourceId){try{input.providers.cancelForeground(",
+     "replace": "if(false){try{input.providers.cancelForeground("
+    }
+   ]
+  },
+  {
+   "id": "mrc-quiescence-stops-timer",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Recovery quiescence stops the timer before recovery work and resumes it once the mutation lock settles",
+   "original": "/function createQuiescence\\([\\s\\S]*input\\.timer\\.stopExecution\\(\\)[\\s\\S]*input\\.richText\\.quiesce\\(operation\\)[\\s\\S]*input\\.mutation\\.settled\\(\\)[\\s\\S]*input\\.timer\\.resumeAfterPrimaryRestore/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.deepEqual(calls,['cancel-draft','timer-stop','rich-text','operation'],'the timer stops before recovery work runs');"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "        input.timer.stopExecution();\n",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "mrc-session-writes-blocked",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "Ordinary session writes stay blocked during recovery quiescence and restore suppression",
+   "original": "/function blocked[\\s\\S]{0,500}\\(persistenceSuppressed\\(\\)\\|\\|persistence\\.recoveryQuiesced\\(\\)\\)&&options\\.allowDuringRecoveryQuiescence!==true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/app/recovery-timer-snapshot.mjs",
+     "assertions": [
+      "assert.equal(await controller.withPersistenceSuppressed(()=>controller.writeNow({markChanged:false})),null,'ordinary writes remain blocked under recovery suppression');"
+     ],
+     "file": "source/core/session-host.ts",
+     "find": "(persistenceSuppressed()||persistence.recoveryQuiesced())&&options.allowDuringRecoveryQuiescence!==true",
+     "replace": "(persistenceSuppressed()||persistence.recoveryQuiesced())&&false"
+    }
+   ]
   }
  ]
 }
