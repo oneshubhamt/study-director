@@ -2579,6 +2579,204 @@
      "replace": ""
     }
    ]
+  },
+  {
+   "id": "mrc-safety-through-publication",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a managed restore completes only after publishing its protected Before restore safety copy through the normal publication",
+   "original": "/const managedRecovery\\s*=\\(transaction\\s*\\)\\s*=>runManagedRecovery\\(sync\\?'sync':mode,freeze\\(\\{[\\s\\S]*createSafety:async\\s*\\(\\s*\\)\\s*=>\\s*\\{[\\s\\S]*saveRepositoryProvider\\s*\\(selected\\s*,\\s*\\{retention:\\s*\\{role:'before-restore'\\s*,purpose:safetyPurpose\\}\\s*,signal:operation\\s*\\.signal\\s*,preemptBackground:false\\s*,foregroundPriority:true\\s*,recoveryProgress:onProgress\\s*,repositorySnapshot\\}\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const saved=await saveRepositoryProvider(selected,{retention:{role:'before-restore',purpose:safetyPurpose}",
+     "replace": "const saved=true||await saveRepositoryProvider(selected,{retention:{role:'before-restore',purpose:safetyPurpose}"
+    }
+   ]
+  },
+  {
+   "id": "mrc-one-protected-safety",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a managed provider recovery publishes one protected safety checkpoint, with foreground priority, before applying",
+   "original": "/async function loadRepositoryProvider[\\s\\S]*const managedRecovery\\s*=\\(transaction\\s*\\)\\s*=>runManagedRecovery\\(sync\\?'sync':mode,freeze\\(\\{[\\s\\S]*saveRepositoryProvider\\s*\\(selected\\s*,\\s*\\{retention:\\s*\\{role:'before-restore'\\s*,purpose:safetyPurpose\\}\\s*,signal:operation\\s*\\.signal\\s*,preemptBackground:false\\s*,foregroundPriority:true\\s*,recoveryProgress:onProgress\\s*,repositorySnapshot\\}\\s*\\)[\\s\\S]*saved&&saved\\s*\\.manifest&&saved\\s*\\.manifest\\s*\\.retention[\\s\\S]*verified:true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const saved=await saveRepositoryProvider(selected,{retention:{role:'before-restore',purpose:safetyPurpose}",
+     "replace": "const saved=true||await saveRepositoryProvider(selected,{retention:{role:'before-restore',purpose:safetyPurpose}"
+    },
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "preemptBackground:false,foregroundPriority:true,recoveryProgress:onProgress",
+     "replace": "preemptBackground:false,foregroundPriority:false,recoveryProgress:onProgress"
+    }
+   ]
+  },
+  {
+   "id": "mrc-yield-window-bounded",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a restore waits for another device's maintenance through the whole maintenance window (work budget plus release grace and one poll), no less",
+   "original": "/PROVIDER_RECOVERY_MAINTENANCE_YIELD_MS\\s*=MAINTENANCE_MAX_AGE_MS\\+PROVIDER_RECOVERY_MAINTENANCE_POLL_MS/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.ok(safetyMaintenancePolls>=4,`the restore waits through the whole maintenance window (${safetyMaintenancePolls} polls)`);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "PROVIDER_RECOVERY_MAINTENANCE_YIELD_MS=MAINTENANCE_MAX_AGE_MS+PROVIDER_RECOVERY_MAINTENANCE_POLL_MS;",
+     "replace": "PROVIDER_RECOVERY_MAINTENANCE_YIELD_MS=PROVIDER_RECOVERY_MAINTENANCE_POLL_MS;"
+    }
+   ]
+  },
+  {
+   "id": "mrc-marker-before-yield",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "the restore's safety publication asks maintenance to yield with foreground priority after setting its own upload marker",
+   "original": "/beginRepositoryPublication\\s*\\(selected\\s*\\)[\\s\\S]*validateRepositoryPublicationStartMeasured\\s*\\(selected\\s*,publicationLease\\s*,\\s*\\{foregroundPriority\\s*,signal\\s*,progress\\}\\s*\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "publicationSafetyTask=validateRepositoryPublicationStartMeasured(selected,publicationLease,{foregroundPriority,signal,progress});",
+     "replace": "publicationSafetyTask=validateRepositoryPublicationStartMeasured(selected,publicationLease,{foregroundPriority:false,signal,progress});"
+    }
+   ]
+  },
+  {
+   "id": "mrc-marker-priority-signal",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "the safety publication waits for maintenance to yield instead of failing on busy maintenance",
+   "original": "/async function waitForRepositoryMaintenanceYield[\\s\\S]*recovery-safety-maintenance-preemption-start/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "publicationSafetyTask=validateRepositoryPublicationStartMeasured(selected,publicationLease,{foregroundPriority,signal,progress});",
+     "replace": "publicationSafetyTask=validateRepositoryPublicationStartMeasured(selected,publicationLease,{foregroundPriority:false,signal,progress});"
+    },
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "preemptBackground:false,foregroundPriority:true,recoveryProgress:onProgress",
+     "replace": "preemptBackground:false,foregroundPriority:false,recoveryProgress:onProgress"
+    }
+   ]
+  },
+  {
+   "id": "mrc-yield-deadline-fails-closed",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a restore whose maintenance wait passes the window is refused and changes nothing local",
+   "original": "/async function waitForRepositoryMaintenanceYield[\\s\\S]*STUDY_DIRECTOR_RECOVERY_MAINTENANCE_YIELD_TIMEOUT/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(field(lasting,'code'),'STUDY_DIRECTOR_RECOVERY_MAINTENANCE_YIELD_TIMEOUT','a restore stops waiting once the maintenance window has passed');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "const remaining=deadline-Date.now();if(remaining<=0){",
+     "replace": "const remaining=deadline-Date.now();if(false){"
+    }
+   ]
+  },
+  {
+   "id": "mrc-uncertain-maintenance-fails-closed",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "an unreadable maintenance state refuses the restore at once with the uncertain-state code",
+   "original": "/STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN[\\s\\S]*recovery-safety-maintenance-yield-failed/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(field(uncertain,'code'),'STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN','an unreadable maintenance state refuses the restore at once');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(Number(safety.invalid)>0){const error=repositoryMaintenanceError(safety);",
+     "replace": "if(false){const error=repositoryMaintenanceError(safety);"
+    },
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(field(uncertain,'code'),'STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN','an unreadable maintenance state refuses the restore at once');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "fields(error)['code']=uncertain?'STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN':",
+     "replace": "fields(error)['code']=false?'STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN':"
+    }
+   ]
+  },
+  {
+   "id": "mrc-safety-foreground-priority",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "the mandatory Before restore checkpoint runs with foreground maintenance priority",
+   "original": "/saveRepositoryProvider\\s*\\(selected\\s*,\\s*\\{retention:\\s*\\{role:'before-restore'\\s*,purpose:safetyPurpose\\}\\s*,signal:operation\\s*\\.signal\\s*,preemptBackground:false\\s*,foregroundPriority:true/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "preemptBackground:false,foregroundPriority:true,recoveryProgress:onProgress",
+     "replace": "preemptBackground:false,foregroundPriority:false,recoveryProgress:onProgress"
+    }
+   ]
+  },
+  {
+   "id": "mrc-source-intent-recorded",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-recovery-contract.mjs",
+   "claim": "a bring-in records the backup its source owes; when that record cannot be written the source reads as failed, not pending",
+   "original": "/async function queueResolvedProviderState[\\s\\S]*retryQueued\\s*=await markPendingRetry\\s*\\(selected\\s*\\)[\\s\\S]*source\\s*=freeze\\s*\\(\\s*\\{status:retryQueued\\?'pending':'failed'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/repository-restore.mts",
+     "assertions": [
+      "assert.equal(at(unrecordedSource,'convergence','source','status'),'failed','a source obligation that could not be written is reported as failed');"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "source=freeze({status:retryQueued?'pending':'failed',reason:",
+     "replace": "source=freeze({status:'pending',reason:"
+    }
+   ]
   }
  ]
 }

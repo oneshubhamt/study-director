@@ -423,6 +423,8 @@ async function assertSelectedArtifacts(){
   }
 }
 let safetyMaintenancePolls=0,publicationCounter=0,foregroundPublicationActive=false,orphanRestoreMaintenance=false,orphanRestoreReaps=0;const safetyCoordinationEvents:string[]=[];
+// A scripted maintenance listing for the yield scenarios: called with the poll number.
+let maintenanceListing:((poll:number)=>unknown)|null=null;
 type Upload=Readonly<{kind:string;id:string;name:string;blob:Blob;exportedAt?:string;historySummary?:unknown}>;
 type Item=Readonly<{kind:string;id:string}>;
 const providerTransport=freeze({
@@ -437,7 +439,7 @@ const providerTransport=freeze({
   assertPublication:async()=>true,
   endPublication:async()=>{foregroundPublicationActive=false;safetyCoordinationEvents.push('publication-end');return true;},
   beginMaintenance:async()=>freeze({id:'mnt_00000000000000000000000000000000',createdAt:new Date().toISOString()}),
-  listMaintenances:async()=>{safetyMaintenancePolls+=1;safetyCoordinationEvents.push(`maintenance-poll:${foregroundPublicationActive?'publication-active':'no-publication'}`);if(orphanRestoreMaintenance)return freeze({items:freeze([freeze({id:'mnt_orphan_restore',createdAt:new Date(Date.now()-61*1000).toISOString()})]),ignored:0,overflow:false});const active=safetyMaintenancePolls===1?freeze([freeze({id:'mnt_11111111111111111111111111111111',createdAt:new Date().toISOString()})]):freeze([]);return freeze({items:active,ignored:0,overflow:false});},
+  listMaintenances:async()=>{safetyMaintenancePolls+=1;safetyCoordinationEvents.push(`maintenance-poll:${foregroundPublicationActive?'publication-active':'no-publication'}`);if(maintenanceListing)return maintenanceListing(safetyMaintenancePolls);if(orphanRestoreMaintenance)return freeze({items:freeze([freeze({id:'mnt_orphan_restore',createdAt:new Date(Date.now()-61*1000).toISOString()})]),ignored:0,overflow:false});const active=safetyMaintenancePolls===1?freeze([freeze({id:'mnt_11111111111111111111111111111111',createdAt:new Date().toISOString()})]):freeze([]);return freeze({items:active,ignored:0,overflow:false});},
   assertMaintenance:async()=>true,
   endMaintenance:async(lease:Readonly<{id:string}>|null)=>{if(lease&&lease.id==='mnt_orphan_restore'){orphanRestoreMaintenance=false;orphanRestoreReaps+=1;}return true;},
   choose:async(_choices:unknown,options:Readonly<{mode:string}>)=>{assert.equal(options.mode,'restore-version');return checkpointId;}
@@ -464,16 +466,18 @@ const pendingStore=restorePendingStore({createPendingStore:(input:PendingStoreIn
 providers.configurePendingBackupRetry(pendingStore());
 const displacedDays=structuredClone(records);
 const restoreFromProvider=(id:string)=>providers.restoreRepositoryProviderVersion('repository-version-qa',{checkpointId:id});
-let providerRestore;
-try{
-  providerRestore=await restoreFromProvider(checkpointId);
-}finally{
+const providerOutcome=await restoreFromProvider(checkpointId).then(value=>({value,error:null}),(error:unknown)=>({value:null,error}));
+{
   // An upload can change remote data even when the provider subsequently throws.
   const selected=remoteFiles.get(remoteKey('checkpoint',checkpointId));
   assert.ok(selected,'the selected historical manifest remains in storage');
   assert.deepEqual(new Uint8Array(await selected.blob.arrayBuffer()),originalHistoricalManifestBytes,'restore preserves the selected manifest bytes, including on failure');
   await assertSelectedArtifacts();
 }
+// The restore completes only after its protected safety copy is published with
+// foreground priority, after its own upload marker, inside its own file job.
+assert.equal(providerOutcome.error,null,'the managed provider restore publishes its safety copy and completes');
+const providerRestore=providerOutcome.value;
 assert.equal(at(providerRestore,'mode'),'restore-version');
 assert.deepEqual(records.map(row=>[row.date,row.reflection]),[['2026-09-18','repository reflection']],'the selected Saved Day replaces the local data');
 assert.equal(await pendingStore().read('repository-version-qa'),null,'a current non-shared source owes no duplicate publication');
@@ -494,6 +498,30 @@ assert.ok(safetyMaintenancePolls>=2,'cross-device maintenance yields before safe
 assert.equal(safetyCoordinationEvents.find(event=>event.startsWith('maintenance-poll:')),'maintenance-poll:publication-active','the foreground marker precedes the wait for maintenance');
 assert.equal(nestedFileJobReentries,0,'safety publication stays inside the owning file job');
 assert.deepEqual(managedProviderRecoveryEvents,['mutation-enter','suspend:restore-version','quiesce-enter','settle:restore-version','quiesce-exit','quiesce-enter','settle:restore-version','rebuild:restore-version','quiesce-exit','mutation-exit','resume:provider-qa'],'slow external safety I/O stays outside both short quiescence windows');
+
+// Another device's backup maintenance holds the location. A restore waits for
+// it to yield only for the bounded maintenance window, and refuses at once
+// when the maintenance state cannot be read reliably; either way nothing local changes.
+{
+  records.push(freeze({version:16,recordKind:'study',date:'2026-09-22',reflection:'yield local-only',savedAt:'2026-09-22T04:00:00.000Z',updatedAt:'2026-09-22T04:00:00.000Z'}));
+  const before=JSON.stringify(records),attempt=async()=>{safetyMaintenancePolls=0;return restoreFromProvider(checkpointId).then(()=>null,(error:unknown)=>error);};
+  const listing=(items:readonly unknown[],ignored=0)=>freeze({items:freeze([...items]),ignored,overflow:false});
+  maintenanceListing=poll=>listing([],poll===1?1:0);
+  const uncertain=await attempt();maintenanceListing=null;
+  assert.equal(field(uncertain,'code'),'STUDY_DIRECTOR_REPOSITORY_MAINTENANCE_UNCERTAIN','an unreadable maintenance state refuses the restore at once');
+  assert.equal(safetyMaintenancePolls,1,'the restore does not wait on a maintenance state it cannot read');
+  assert.equal(JSON.stringify(records),before,'a refused restore changes nothing local');
+  // A marker that keeps being renewed: the restore gives up only after the full window.
+  const realNow=Date.now;let skew=0;
+  Date.now=()=>realNow()+skew;
+  maintenanceListing=poll=>{if(poll>12)return listing([]);skew+=15000;return listing([freeze({id:'mnt_'+'2'.repeat(32),createdAt:new Date(Date.now()).toISOString()})]);};
+  let lasting:unknown=null;
+  try{lasting=await attempt();}finally{Date.now=realNow;maintenanceListing=null;}
+  assert.equal(field(lasting,'code'),'STUDY_DIRECTOR_RECOVERY_MAINTENANCE_YIELD_TIMEOUT','a restore stops waiting once the maintenance window has passed');
+  assert.ok(safetyMaintenancePolls>=4,`the restore waits through the whole maintenance window (${safetyMaintenancePolls} polls)`);
+  assert.equal(JSON.stringify(records),before,'a restore that stopped waiting changes nothing local');
+  records=records.filter(record=>record.date!=='2026-09-22');
+}
 
 // Recover the displaced Saved Days via the same picker entry, from the published commit and objects.
 await pendingStore().mark('repository-version-qa');
@@ -550,6 +578,13 @@ profilePhase("provider exact restore, protected version and publication obligati
   assert.equal(at(noteRestore,'cancelled'),false);assert.equal(at(noteRestore,'notesReconciled'),true);assert.equal(note('Ethics').text,'repository note');
   assert.ok(readDownloads.length>=1&&readDownloads.length<new Set(entriesOf(at(manifest,'objects')).map(entry=>entry.objectId)).size,`the note read downloaded ${readDownloads.length} of ${at(manifest,'objects','length')} objects`);
   assert.ok(readDownloads.every(id=>!attachmentIds.has(id)),'no attachment the note does not use is downloaded');
+  // A bring-in whose own owed backup cannot be recorded says so: it is never
+  // reported as pending a retry that nothing will run.
+  notes={...notes,Ethics:areaNote({key:'Ethics',text:'changed again',updatedAt:'2099-01-03T00:01:00.000Z'},'Ethics')};
+  providers.configurePendingBackupRetry(freeze({read:async()=>null,mark:async()=>false,clear:async()=>true}));
+  const unrecordedSource=await providers.bringInRepositoryProvider('repository-version-qa',{checkpointId,note:'Ethics'});
+  assert.equal(at(unrecordedSource,'convergence','source','status'),'failed','a source obligation that could not be written is reported as failed');
+  providers.configurePendingBackupRetry(null);
   noteChoice=savedChoice;
 }
 
