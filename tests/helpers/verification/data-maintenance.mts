@@ -259,9 +259,10 @@ console.log(JSON.stringify({status:'PASS',suite:'canonical-recovery-progress',pr
  });
  const processing=freeze({status:()=>({fileBusy:status.busy}),open:async()=>null});
  const protection=freeze({withPassword:async (open:()=>unknown)=>open(),manage:async()=>false});
+ const cancelled:[unknown,unknown][]=[];
  const providers=freeze({
    suspendBackground:(reason:string)=>{const hold={reason,released:0,settled:Promise.resolve(),release(){hold.released++;}};holds.push(hold);return hold;},
-   locationStatus:()=>null,connected:()=>false,backup:async()=>false,cancelForeground:()=>false,disconnect:async()=>false
+   locationStatus:()=>null,connected:()=>false,backup:async()=>false,cancelForeground:(reason:unknown,id:unknown)=>{cancelled.push([reason,id]);return true;},disconnect:async()=>false
  });
  const presentation=freeze({current:()=>null,summary:()=>'',subscribe:()=>()=>{},locationLabel:()=>'',condition:()=>false});
  const controls=method(module,'createControls')(freeze({
@@ -279,5 +280,7 @@ console.log(JSON.stringify({status:'PASS',suite:'canonical-recovery-progress',pr
  status.importActive=true;notify();assert.equal(holds.length,1,'an automatic provider sync must not acquire a fresh file-backup hold');
  status.importActive=false;notify();assert.equal(required(holds[0]).released,1,'an automatic sync cannot release someone else\'s completed hold');
  assert.equal(changes,8,'each status change lets the upkeep watcher check at once');
+ // Cancel on the Drive row stops Drive's own running operation, not another location's.
+ assert.equal(method(controls,'cancelDrive')('Stopped by the person.'),true);assert.deepEqual(cancelled,[['Stopped by the person.','google-drive']],'Drive Cancel reaches the running Google Drive operation');
  console.log(JSON.stringify({status:'PASS',suite:'file-work-hold',checkedOwner:true,holdsOnlyPersonStartedWork:true,singleHold:true,releasesOnEnd:true}));
 }

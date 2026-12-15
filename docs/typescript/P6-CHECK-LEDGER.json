@@ -1899,6 +1899,184 @@
      "replace": "budgetMs:Number.MAX_SAFE_INTEGER"
     }
    ]
+  },
+  {
+   "id": "brux-restore-needs-chosen-version",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "A version restore without a chosen version stops before reading anything",
+   "original": "/if\\s*\\(!checkpointId&&!missingOnly\\s*\\)throw new Error\\s*\\('Choose a version to restore\\s*\\. Nothing was changed\\s*\\.'\\s*\\);/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.match(outcome,/Choose a version to restore\\. Nothing was changed\\./u);"
+     ],
+     "file": "source/core/backup-provider.ts",
+     "find": "if(!checkpointId&&!missingOnly)throw new Error('Choose a version to restore. Nothing was changed.');",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "id": "brux-close-keeps-recovery",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "Closing Version History dismisses it without cancelling the running recovery",
+   "original": "/function close\\(\\)\\{const \\{dialog\\}=elements\\(\\);if\\(dialog\\?\\.open\\)dialog\\.close\\(\\);return true;\\}/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/backup-recovery-host.mts",
+     "assertions": [
+      "assert.equal(cancelImportCalls,0);"
+     ],
+     "file": "source/core/backup-recovery-host.ts",
+     "find": "function close(){const {dialog}=elements();if(dialog?.open)dialog.close();return true;}",
+     "replace": "function close(){const {dialog}=elements();if(dialog?.open)dialog.close();cancelActive();return true;}"
+    }
+   ]
+  },
+  {
+   "id": "brux-drive-cancel-scoped",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "Cancel on the Drive row stops Google Drive's own running operation",
+   "original": "/const cancelDrive=\\([^)]*\\)=>providers\\.cancelForeground\\(reason,'google-drive'\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/data-maintenance.mts",
+     "assertions": [
+      "assert.deepEqual(cancelled,[['Stopped by the person.','google-drive']],'Drive Cancel reaches the running Google Drive operation');"
+     ],
+     "file": "source/core/backup-actions-host.ts",
+     "find": "providers.cancelForeground(reason,'google-drive')",
+     "replace": "providers.cancelForeground(reason,'device-folder')"
+    }
+   ]
+  },
+  {
+   "id": "brux-device-permission-observed",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "A passive permission check adopts what the browser reports, without prompting",
+   "original": "/async function refreshPermission\\(\\)[\\s\\S]*observed=await query\\(target\\)[\\s\\S]*revision!==permissionRevision[\\s\\S]*permission=observed[\\s\\S]*permissionNeeded\\(\\)/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.equal(w.controller.status()['permission'],'denied');"
+     ],
+     "file": "source/core/device-backup.ts",
+     "find": "const before=permission;permission=observed as PermissionState;",
+     "replace": "const before=permission;"
+    }
+   ]
+  },
+  {
+   "id": "brux-replace-needs-complete-capture",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "A backup file offers Replace only when it was captured completely from canonical storage",
+   "original": "/exactCapable=captureAuthority==='canonical-complete'&&!!parsed&&!!parsed\\.protectedCheckpointManifest/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.deepEqual(offered.choices.map(choice=>choice.value),['missing','combine'],'a rescue-partial backup file cannot offer exact replacement');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "exactCapable=captureAuthority==='canonical-complete'&&!!parsed&&!!parsed.protectedCheckpointManifest",
+     "replace": "exactCapable=!!parsed&&!!parsed.protectedCheckpointManifest"
+    }
+   ]
+  },
+  {
+   "id": "brux-rescue-file-recoverable",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "A rescue-partial backup file still brings back what it holds, and says why it cannot replace",
+   "original": "/rescuePartial=captureAuthority==='rescue-partial'/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/integration/backup/repository-restore.mjs",
+     "assertions": [
+      "assert.ok(offered.details.some(line=>/saved while browser storage was failing/u.test(line)),'the person is told why Replace is missing');"
+     ],
+     "file": "source/core/backup.ts",
+     "find": "rescuePartial=captureAuthority==='rescue-partial'",
+     "replace": "rescuePartial=false"
+    }
+   ]
+  },
+  {
+   "id": "brux-history-collect-all",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "Presence pin for the host's history collector",
+   "original": "/async function collectAll\\(/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin. Version History reading every connected location once is witnessed in backup-recovery-host ('each version once, read from where it is held')."
+  },
+  {
+   "id": "brux-permission-loss-keeps-folder",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "Losing folder permission never forgets the chosen folder",
+   "original": "/if\\(handle\\)\\{[\\s\\S]{0,300}storage\\.remove\\(config\\.metadataKey\\)/u",
+   "disposition": "retired",
+   "reason": "Ban on a removed shape. device-backup 'denied permission on a remembered folder preserves the connection record and existing backups' asserts the stored directory handle survives."
+  },
+  {
+   "id": "mvh-remove-version-present",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/managed-version-history-contract.mjs",
+   "claim": "Presence pin for version removal",
+   "original": "/async function removeRepositoryProviderVersion/u",
+   "disposition": "retired",
+   "reason": "Presence-only pin. Removing a safety or unreadable version is witnessed in device-backup (a removable safety version; Remove only for an unreadable one)."
+  },
+  {
+   "id": "brux-passive-permission-never-prompts",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "A passive folder permission check never prompts; only a person's gesture can grant access",
+   "original": "/requestPermission\\(|showDirectoryPicker\\(|await request\\(/u",
+   "disposition": "replaced",
+   "proofs": [
+    {
+     "test": "tests/helpers/verification/device-backup.mts",
+     "assertions": [
+      "assert.equal(w.published.length,0,'nothing is written without permission');"
+     ],
+     "file": "source/core/device-backup.ts",
+     "find": "      const observed=await query(target);",
+     "replace": "      const observed=await target.requestPermission({mode:'readwrite'});"
+    }
+   ]
+  },
+  {
+   "id": "brux-no-retired-restore-labels",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "No retired Restore / Combine or Import backup labels",
+   "original": "/Restore \\/ Combine|Import backup…/u",
+   "disposition": "retired",
+   "reason": "Ban on retired labels. The current labels are pinned by the after-sdvc1 Portable backup check (Export backup…, Restore from file…) until P6.3's rendered test replaces it."
+  },
+  {
+   "id": "brux-no-per-location-chooser",
+   "area": "recovery",
+   "contract": "tests/architecture/storage/backup-recovery-ux-contract.mjs",
+   "claim": "No per-location checkpoint chooser",
+   "original": "/checkpoint-selection-start|repository\\.choose|chooseCheckpoint/u",
+   "disposition": "retired",
+   "reason": "Ban on a retired chooser. A version is chosen in Version History: backup-recovery-host restores the chosen version from where it is held, and repository-restore refuses a restore with no chosen version (brux-restore-needs-chosen-version)."
   }
  ]
 }

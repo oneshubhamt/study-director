@@ -60,7 +60,7 @@ const localPersonal=freeze({version:2,plans:freeze({draft:'09:00 | 45 | Local pl
 const image=new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1,2,3,4,5,6])],{type:'image/png'}),imageHash=await codec.checksumBlob(image);
 let records=[freeze({version:16,recordKind:'study',date:'2026-09-18',reflection:'repository reflection',savedAt:'2026-09-18T20:00:00.000Z',updatedAt:'2026-09-18T20:00:00.000Z'})];
 let notes={Ethics:normalizeArea({key:'Ethics',text:'repository note',updatedAt:'2026-09-18T20:00:00.000Z'},'Ethics')};
-let preparationRebaseCalls=0,recordsCanonical=true;
+let preparationRebaseCalls=0,recordsCanonical=true;const fileChoices=[];
 let currentPersonal=personalData,deletions=[freeze({date:'2026-09-17',deletedAt:'2026-09-18T21:00:00.000Z'})],noteDeletions=[],attachmentDeletions=[],activeSession=null,assets=new Map([[assetId,image]]),journal=null,reconciliationBase=null,reconciliationBaseNotes=Object.create(null),lastNoteConflicts=[],noteChoice=null,noteReconciliationCalls=0,reconciliationBaseNoteReadKeys=[],failExactNotes=false;
 const documentStub=freeze({getElementById:()=>null,addEventListener:()=>{},createElement:()=>({click(){},remove(){}}),createDocumentFragment:()=>({appendChild(){}}),body:freeze({appendChild(){}})});
 const noop=()=>{};
@@ -107,7 +107,7 @@ const runtime=BackupModule.createRuntime(freeze({ports:freeze({
     restoreNotesSnapshot:async payload=>{if(failExactNotes){failExactNotes=false;throw new Error('injected exact note replacement failure');}notes={...payload};return notes;},
     restoreSessionState:async value=>(activeSession=value,true),verifyActiveSessionRuntime:async value=>{assert.deepEqual(activeSession,value);return true;},restoredFromFile:()=>false
   }),
-  operations:freeze({captureOrigin:()=>()=>{},canShare:()=>true,assertAuthority:()=>true,clearFault:noop,failClosed:message=>{throw new Error(message);},runExclusive:async(kind,operation)=>operation()}),interactions:freeze({choose:async()=>null,configure,notify:noop}),
+  operations:freeze({captureOrigin:()=>()=>{},canShare:()=>true,assertAuthority:()=>true,clearFault:noop,failClosed:message=>{throw new Error(message);},runExclusive:async(kind,operation)=>operation()}),interactions:freeze({choose:async options=>{fileChoices.push(options);return null;},configure,notify:noop}),
   environment:freeze({AbortController,clearTimeout,yieldTask:async()=>{},setTimeout}),diagnostics:freeze({capture:noop,start:()=>'',mark:()=>false,finish:()=>false,fail:()=>false}),
   assets:freeze({
     get:async id=>assets.get(id)||null,put:async(id,blob)=>{assets.set(id,blob);return true;},keys:async()=>[...assets.keys()],
@@ -212,6 +212,16 @@ for(const objectId of attachmentObjectIds)assert.equal(leaseReleaseCounts.get(ob
   try{await assert.rejects(runtime.repository.bringIn(await runtime.repository.inspect(manifest,readObject,{interactive:false,committed:true})),{code:'BACKUP_CANONICAL_CAPTURE_INCOMPLETE'},'an incomplete canonical capture cannot become the restore safety copy');}
   finally{recordsCanonical=true;}
   assert.equal(JSON.stringify({records,notes,currentPersonal}),before,'the refused restore changes nothing');
+}
+// A backup file saved while browser storage was failing brings back what it
+// holds, but it can never replace current data: Replace is not offered.
+{
+  recordsCanonical=false;let rescued;try{rescued=await runtime.checkpoint.create();}finally{recordsCanonical=true;}
+  const start=fileChoices.length;
+  await runtime.controller.importLocal({target:{files:[new File([rescued.blob],rescued.filename)],value:''}},()=>{});await rescued.release();
+  const offered=fileChoices.slice(start).find(options=>options.title==='Use this backup');
+  assert.deepEqual(offered.choices.map(choice=>choice.value),['missing','combine'],'a rescue-partial backup file cannot offer exact replacement');
+  assert.ok(offered.details.some(line=>/saved while browser storage was failing/u.test(line)),'the person is told why Replace is missing');
 }
 
 // A restore reads attachments already on this device (same size and checksum,
