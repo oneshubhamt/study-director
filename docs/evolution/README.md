@@ -33,6 +33,9 @@ These are the same screens with more or less on them, not modes. A person can mo
 | Foundation | Study Director, in the TypeScript version that Phase 8 produces (SDVC1); Ekagra Patta's features and feel are brought in |
 | When | **Nothing from Ekagra Patta is merged or built before Phase 8 is done** |
 | Sync | Timing left open by the owner; settled in §8 |
+| Same thing changed on two devices | The later edit wins for small things, never for notes or recorded time (§8) |
+| Time with the phone locked | Normal studying; never a reason to interrupt (§5) |
+| Small actions | Quiet: Discard, Delete, Clear, Change and Undo never compete with the main button |
 | Modes | One app, no separate modes; behaviour is set by presets (§5) |
 | Looks | Ekagra Patta's look becomes a new skin; Director, Glass and Aurora stay |
 | Goal, track, area, block | Four separate things. A block needs neither a goal nor an area |
@@ -106,7 +109,15 @@ The drawer has three tabs: **Scratchpad, Area, Diary.** The Notes place shows th
 | **Delete block** | The editor, last action; also the Delete key on a selected block | Removes one block. If it has recorded time, the button says how much ("Delete, with 45 min") |
 | **Skip** | The editor, and the block's menu on the Dayline | Keeps the block as not done, and stops suggesting it |
 
-Every one of them offers Undo. The running block cannot be deleted; discard or finish it first. No action erases a whole day's recorded work.
+The running block cannot be deleted; discard or finish it first. No action erases a whole day's recorded work.
+
+**How they look.** Plain text or a small icon in a muted colour, no filled button, no red until pressed, and still a full-size touch target. Ekagra Patta already has two of them: Reset beside Done, and a small × that deletes a block after a second tap. Clear remaining plan and the "Change" link for away time are new. With Undo, the second tap goes.
+
+**Undo** lives in memory only, for about 15 seconds. It needs no stored field and no change to the data design.
+
+- The action is saved at once, and Undo simply saves the old record back. If the app closes first, the action stands.
+- Undoing a discard brings the session back with its original start, so the clock is right. If another session has started meanwhile, the discarded one returns as recorded time, not running.
+- Only the latest action can be undone.
 
 ## 4. Data
 
@@ -118,16 +129,16 @@ Each row is its own record, with a permanent random ID (or the fixed key shown),
 |---|---|
 | **goal** | Kind (`goal` or `track`), name, status, accent, order, dates, subtitle, pause details, linked `areaIds`, phases (goals) or cycles (tracks), closing summary |
 | **area** | Name, `parentId`, `noteId`, default posture, archived, order |
-| **day** (key: date) | The line, day mode, day rating, day start used, locked floor, nap-free, cues ticked, preset |
+| **day** (key: date) | The line, day mode, day rating, day start used, floor adjusted for the day, floor locked, nap-free, cues ticked, preset |
 | **block** | `dayKey`, type, `goalId`, `areaId`, intent, posture, plan, target, progress, outcome, rating, origin |
-| **sitting** | `blockId` (or none), `dayKey`, source, and timed segments: what actually happened |
+| **sitting** | `blockId` (or none), `dayKey`, source, time zone, and timed segments: what actually happened |
 | **pacerRun** | `blockId`, `dayKey`, targets, unit times, segments |
 | **event** | Title, kind, timing, recurrence and exceptions, linked goal, `.ics` source |
 | **season** | Name, dates, unit, floors, week pattern, note |
 | **template** (saved plan) | Name, preset, rows |
 | **note** | Rich text, links; one of: area note, ordinary note, scratchpad (`scratch`), diary (`diary:<date>`), goal note (`goal:<goalId>`) |
 | **attachment** | As today, with its bytes in OPFS |
-| **setting** | One record per setting |
+| **setting** | One record per setting, including the current goal and area. Unsent intent, posture and last rest ritual stay on the device |
 | **live** (single) | Which sitting is running, on which device, since when (§5) |
 
 Totals, floors met, streaks, completion percentages and the energy tide are **worked out, never stored**. A rebuildable cache may speed them up. The one exception is the closing summary of a finished goal or cycle, which is frozen on purpose.
@@ -150,7 +161,7 @@ block {
   type: work | support | fixed,
   goalId?, areaId?, intent, posture?,
   plan: { start | window, minutes, original? } | null,
-  target?: { measure, total },   progress?: { done } | { percent },
+  target?: { measure, total },   progress?: { done?, percent? },
   outcome: null | done | skipped | moved,
   rating?: 1–5,
   origin: { kind, templateId?, carriedFrom? },
@@ -160,6 +171,7 @@ block {
 
 - `plan: null` is a spontaneous block. `original` is written once, the first time a block is moved or resized after its day has begun.
 - What a block looks like (planned, running, done, missed) is derived from its plan, its sittings and its outcome. It is not a stored status that can disagree with them.
+- **How complete a block is** comes from the best evidence, in Study Director's order: skipped is zero; then a percentage given by hand; then done of total; then focus time as an estimate, labelled as one. A block finished with none of these is "finished, not measured". **Missing evidence is unknown, never zero**; Insights depends on that.
 - **Support** blocks are timed but do not count towards the floor.
 - **Fixed** items (a meal in today's plan) belong to that day and its template. Commitments that exist outside a plan (a weekly class, an exam) are calendar **events**. One function returns both as the day's walls, so everything that avoids them treats them alike.
 
@@ -167,7 +179,21 @@ block {
 
 A sitting is one run of the timer: an ordered list of segments, each `focus`, `pause`, `rest` or `away`, with a start and an end.
 
-- Focus time is the sum of focus segments. Pauses, their real clock times and planned rests all survive.
+```
+sitting {
+  id, blockId?, dayKey,
+  source: timer | manual | recovery | import,
+  zone: { name, utcOffset },   corrected?,
+  segments: [ { kind, start, end, cause?, plannedMinutes?, promptedAt?, ritual? } ]
+  // or, when only totals are known:
+  summary: { focusSeconds, start?, end? }
+}
+```
+
+- Focus time is the sum of focus segments. Pauses are only ever the person's own, and keep their real clock times. Away time and rests are separate kinds, so none of the three is mistaken for another.
+- A rest records its cause (after a block, a nudge, or the person's choice), its ritual, its planned length and, for a nudge, when it came. Insights uses these for break discipline and overrun.
+- The time zone is stored because start-time and time-of-day findings are wrong without it after travel.
+- `summary` is for quick logs with a length but no clock, and for old records whose exact timeline was never kept. It is counted in totals and never drawn as if its shape were known.
 - A rest after Done is the last part of the same sitting. A rest taken on its own is a sitting without a block.
 - Editing a past block's time edits its segments and marks the sitting as corrected. "Quick log" creates a sitting marked `manual`.
 - Blocks and sittings are separate records, so correcting an intent on the laptop cannot clash with the phone's running timer.
@@ -200,9 +226,8 @@ One state machine, built on Study Director's engine. It only records. Settings d
 | **focus** | A focus segment is open |
 | **rest** | A rest segment is open |
 | **paused** | A pause is open; it remembers whether focus or rest was running |
-| **checking** | An away gap is waiting to be sorted |
 
-Overtime is not a state: it is focus past the target. Recovery is not a state either: it is a short block with its own origin.
+Overtime is not a state: it is focus past the target. Away time is not one either: it is a segment, so it never blocks anything. Recovery is not a state either: it is a short block with its own origin.
 
 | From | Event | To | Recorded |
 |---|---|---|---|
@@ -214,8 +239,7 @@ Overtime is not a state: it is focus past the target. Recovery is not a state ei
 | focus, paused | Done | rest or idle | Block done; sitting closed, or continued as rest |
 | rest | Done resting | idle, or focus in the next block | Sitting closed |
 | focus | Start another block | focus | First sitting closed; its block keeps its time |
-| focus | A long gap past the target is found | checking | Nothing until sorted |
-| checking | Focus, rest, split or ignore | focus or idle | The gap becomes those segments |
+| focus | Return after a gap past the target | focus | Focus to the target, away after it, focus again from the return |
 | any open | Discard | idle | Sitting removed, with Undo |
 
 - **Paused sessions survive a reload.** Every change is stored before the screen confirms it, with the same emergency copy the session has today. (Ekagra Patta loses a paused session on reload; confirmed in a browser.)
@@ -224,11 +248,28 @@ Overtime is not a state: it is focus past the target. Recovery is not a state ei
 
 ### Away time
 
-Today Study Director asks about any gap over two minutes, which on a phone includes locking the screen to read a book. Ekagra Patta never asks, and counted a three-hour sleep as focus in our test. Between them:
+People lock the phone and read. That is studying, however long it lasts, and the app must not question it. A locked phone also freezes the app, so it cannot tell reading from sleeping, and often cannot sound the end of a block. The only thing it knows is what the person set out to do: the block's length.
 
-- **A gap that ends before the block's target** counts as focus, with a quiet "Counted 25 min while away · Change".
-- **A gap that runs past the target by more than ten minutes** asks once: focus, rest, split or ignore. Time up to the target is preselected as focus.
-- Time from a fixed item or blocking event onward is never offered as focus, as today.
+**Away** means the app was frozen or closed for more than two minutes while a focus segment was open. An open, awake screen is never away.
+
+So the block's length decides, and nothing ever interrupts:
+
+| On return | Counted as focus | Shown |
+|---|---|---|
+| Before the target | All of it | Nothing |
+| Up to 10 minutes past it | All of it, as overtime | Nothing |
+| Later than that | Up to the target; the rest is held as away time | One quiet line: "Counted 50 min. Away 35 min since. **Count it too** · Change" |
+| After a fixed item began, in Structured | Up to where it began | The same line |
+| After the day has ended | Up to the target, and the block is closed | The same line, on that day's block |
+
+- **Count it too** turns the away time into focus in one tap. **Change** opens the block in the editor, where it can be split or marked as rest.
+- Ignoring the line is fine. The held time is a segment like any other, so it can still be changed next week.
+- If the person carries on after returning, new focus time counts from the return.
+- Pauses and rests never ask. A rest counts up to its planned length.
+
+An example: a 50 minute block starts at 10:00, the phone is locked, and it is opened at 12:10. The block shows 50 minutes, with 80 held. Someone who read the whole time taps once; someone who fell asleep does nothing.
+
+This replaces a dialog in Study Director that stops everything after any gap over two minutes, and Ekagra Patta's rule of counting everything, which logged a three-hour sleep as focus in our test. The ten minutes is a starting value to adjust in real use.
 
 ### Behaviour presets
 
@@ -291,7 +332,17 @@ What changes in that design:
 |---|---|
 | Sittings, Pacer runs | Never merged away; both kept |
 | Notes | As today: joined when safe, otherwise both kept for review |
-| Blocks, days, goals, events and the rest | Joined field by field. If both changed the same field, the later one shows and the other is offered in Recent |
+| Everything else | Joined field by field. If both changed the same field, the later edit wins and the other is offered in Recent |
+| Changed on one, deleted on the other | The change survives |
+
+**Why clocks were never allowed to decide.** "The newer edit wins" was the rule for part of 18 October 2026, and the owner replaced it the same day, "so nothing is lost and nothing is decided by clocks" ([history.md](../history.md)). Two dangers were behind it. A device's clock can be wrong, which did stop sync in November. And whole notes and days were being compared, so the losing side could be an hour of writing. The cost was reviews that kept coming back, some of them for trifles.
+
+**What changes, and what guards it.** The later edit now wins for: skin, theme and other settings; a block's intent, area, goal, planned time, target, progress, outcome and rating; a day's line, mode, rating and cues; the details of goals, areas, events, seasons and saved plans.
+
+1. Clocks do not decide *whether* there is a conflict. Change counters do, so an edit made on one device only is always taken, whatever its clock says.
+2. A clock is consulted only when both devices changed the same field before syncing. Drive's clock corrects a device's own where it is known.
+3. The losing value stays in Recent and can be put back.
+4. Notes, the diary, recorded time and Pacer runs are outside this rule entirely.
 
 Backup files, Version History, Device Folder, encryption and retention keep their current behaviour.
 
@@ -307,17 +358,20 @@ A separate tool, never shipped in the app, turns the two backups into one backup
 | From | To |
 |---|---|
 | Saved Day: schedule and results | Blocks with plan, progress and outcome |
-| Saved Day: sessions and pause events | Sittings with segments |
+| Saved Day: first start, last end, focus total, pauses | One sitting per block. If start, end and pauses add up to the recorded total, it gets segments; if not, a `summary` with the recorded total and the known pauses |
+| Saved Day: completion and its source | Progress, or left to be worked out, following the source |
+| Saved Day: unfinished note | Added to that day's diary entry, under its own heading |
+| Saved Day: schedule snapshot (ahead or behind at saving) | Not kept; it can be worked out |
 | Quote | The day's line |
 | Reflection, diary-only days | Diary notes |
 | Areas used in plans and their notes | Areas, each pointing to its note |
-| Saved plans, Pacer runs, attachments, notes and links | Kept, repointed |
+| Saved plans, Pacer runs, attachments, notes and links | Kept, repointed. Old Pacer runs have no clock time, only their block |
 | Ekagra Patta goals, tracks, seasons, events | Kept |
 | Its domains | Areas, matched with Study Director's |
 | Its blocks | Blocks and sittings |
 | Its headline, diary, scratchpad, domain notes | The day's line and notes |
 
-Known limits: Ekagra Patta never recorded pauses, and it worked out start times backwards from the end, so some of its start times are later than the real ones. Its days keep "one block, one round" so past floors do not change. If a day has both a quote and a headline, the headline becomes the line and the quote opens the diary entry.
+Known limits: Study Director's saved days say how many runs a block had but not when each began, so blocks run in several parts keep their total without an exact timeline. Ekagra Patta never recorded pauses, and it worked out start times backwards from the end, so some of its start times are later than the real ones. A short recovery sprint that was also partial was saved only as partial. Its days keep "one block, one round" so past floors do not change. If a day has both a quote and a headline, the headline becomes the line and the quote opens the diary entry.
 
 **Personal backups never go into this repository, which is public.**
 
@@ -349,13 +403,11 @@ Step 2 is the real test of the idea. If starting without a plan does not feel ri
 
 **Carrying code over.** Ekagra Patta is strict TypeScript with no dependencies, and its calendar, selectors and `.ics` code do not touch the page or storage, so they can be adapted instead of rewritten. So can the Dayline drawing, which is plain SVG. Its storage, notes and timer are not carried over.
 
-## 11. Decisions still open
+## 11. Still open
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | **May the later edit win for small things,** such as a block's intent changed on two devices? Today's rule is that clocks never decide | Yes, except for notes and recorded time. Asking about each one would be the paperwork this plan removes |
-| 2 | **Away time inside a block's target counts as focus** (§5)? | Yes |
-| 3 | **The dropped features** listed in the ledger | Please confirm the list |
+Only **the drop list**, the first table in the [ledger](feature-ledger.md), which the owner is checking.
+
+Values to adjust in real use, not decisions: 10 minutes before time counts as away, 50 minutes as the long-block rhythm, three suggestions shown at once, 15 seconds for Undo.
 
 ## 12. Risks
 
@@ -363,4 +415,5 @@ Step 2 is the real test of the idea. If starting without a plan does not feel ri
 - **Waiting.** Study Director and Ekagra Patta may both change before the gate opens. New features in either should be added to the ledger as they land.
 - **Crowding.** Two rich apps can make one busy one. Anything optional starts folded, and each screen is checked with nothing planned.
 - **Size.** This replaces the session, plan, review and sync layers. Steps 1 to 3 are the point to judge whether it is worth finishing.
-- **Insights** reads Saved Days in many places, so step 8 is larger than it looks.
+- **Insights** reads Saved Days in many places, so step 8 is larger than it looks. The ledger lists what each part needs.
+- **Locked phones.** The end of a block or a nudge may not sound until the phone is opened. Without a server this cannot be promised, so nothing in the timer relies on it.

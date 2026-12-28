@@ -21,6 +21,8 @@ What happens to every feature of both apps in the [blueprint](README.md). Taken 
 | Backup by copying and pasting JSON | Ekagra Patta | Study Director's backup file and Drive |
 | Minimum of 10% before Done works, 240-minute limit | Ekagra Patta | Done works from one minute, with no upper limit |
 | "At least one domain" in every goal | Ekagra Patta | A goal may have no areas |
+| Limit of 120 blocks a day, and its warnings | Ekagra Patta | A higher safety limit nobody should meet |
+| "Ahead or behind" stored with each saved day | Study Director | Worked out from the blocks when needed |
 | Several tabs editing at once | Ekagra Patta | Study Director's one active tab |
 
 Everything else in both apps is kept, merged or changed below.
@@ -45,6 +47,9 @@ Everything else in both apps is kept, merged or changed below.
 | EP12 | Day modes: standard, light, sprint, rest; stamping days | Keep | |
 | EP13 | One-line day headline | Merge | With the quote, as the day's line |
 | EP14 | Rate, delete or log on a past day | Change | Past blocks become fully editable |
+| EP15 | On the day sheet: goal target dates, phase starts and ends, paused goals ready to resume | Keep | |
+| EP16 | In the calendar: floor met, partly met, rest day, planned count, season strips, multi-day spans | Keep | |
+| EP17 | Blocks and events that run past midnight shown on both days | Keep | |
 
 ### Focus
 
@@ -55,7 +60,7 @@ Everything else in both apps is kept, merged or changed below.
 | EF3 | Focus and rest lengths, presets, ±5 on the stage | Keep | |
 | EF4 | Overtime or auto-finish; auto-start rest | Keep | Part of the behaviour settings |
 | EF5 | Partial blocks, 80% for a full one | Keep | |
-| EF6 | Two-tap Done while running | Change | One tap, with Undo |
+| EF6 | Two-tap Done while running, two-tap delete | Change | One tap, with Undo |
 | EF7 | Claiming the next matching untimed block on Start | Keep | |
 | EF8 | Rest screen, take rest at any time, rest on the Dayline | Merge | Also used for Pomodoro breaks |
 | EF9 | Rest rituals: switch, shuffle, did it, own list | Keep | |
@@ -64,10 +69,14 @@ Everything else in both apps is kept, merged or changed below.
 | EF12 | Dayline: stream or list, hours shown, key, energy tide, point markers | Keep | |
 | EF13 | Daily floor, one-day adjustment, locking | Change | Counts focus rounds, or minutes |
 | EF14 | Seven-day ledger | Keep | |
-| EF15 | Recovery sprint (10 or 15 minutes) and fresh starts | Keep | |
+| EF15 | Recovery sprint (10 or 15 minutes), its three calming steps, and fresh starts | Keep | |
 | EF16 | Quick log for untimed work | Keep | Also the editor on any day |
 | EF17 | Goal strip, area chips, one-line intent | Keep | |
 | EF18 | Restoring the timer after a reload | Merge | Now also when paused |
+| EF19 | Today's numbers: blocks, minutes focused, minutes standing, bonus blocks past the floor | Keep | Blocks become rounds |
+| EF20 | The time shown in the browser tab and in a small pill on other screens | Keep | |
+| EF21 | Posture following the area's default when it is chosen | Keep | |
+| EF22 | On the goal strip: days to the target, current phase, this week's track days, resume date | Keep | |
 
 ### Goals, rhythm and personal touches
 
@@ -83,6 +92,7 @@ Everything else in both apps is kept, merged or changed below.
 | EG8 | Accents, dates, subtitle | Keep | |
 | EG9 | Domains: add, rename, archive, restore, default posture | Merge | Become areas |
 | EG10 | Goal notes | Keep | |
+| EG11 | Changing a goal into a track, or back | Keep | |
 | ER1 | Floor by blocks or minutes; explicit or relative | Keep | |
 | ER2 | Weekly rhythm | Keep | |
 | ER3 | Rhythm seasons | Keep | |
@@ -113,6 +123,12 @@ Everything else in both apps is kept, merged or changed below.
 | EI7 | Habit patterns: posture, nap, cues | Keep | |
 | EI8 | Areas needing attention | Merge | Into Areas |
 | EI9 | Recent headlines | Keep | |
+| EI10 | One-sentence summary of the period | Merge | Into Coach |
+| EI11 | Alignment: share of time on the active goal and its tracks | Keep | In Areas |
+| EI12 | Mix of timed, logged, recovery and partial blocks | Keep | In Execution |
+| EI13 | Quality by posture, nap, area, kind and best hour | Keep | With EI5 |
+| EI14 | Planned blocks kept to, average start shift, rest minutes | Merge | Into Execution |
+| EI15 | Ranges of 7, 30, 90 days and all; opening a day in Plan | Merge | One range control |
 | EX1 | CSV export of sessions, safe for spreadsheets | Keep | |
 | EX2 | JSON backup and restore | Merge | Study Director's backup |
 | EX3 | Chime, wake lock, recovery of sound after interruption | Merge | Study Director's sounds |
@@ -135,9 +151,11 @@ Everything else in both apps is kept, merged or changed below.
 | SP6 | Measure and target | Keep | Optional, under "More" |
 | SP7 | Quote of the day | Merge | The day's line |
 | SP8 | Now marker, live progress on the board | Merge | On the Dayline and day sheet |
+| SP9 | Totals for the plan: hours, finished, remaining | Keep | Day sheet footer |
+| SP10 | Warnings for gaps and overlaps | Change | Overlaps are shown, not refused; gaps are not a warning |
 | SE1 | Timer: pause, resume, overtime, clock-change safety | Keep | The engine for everything |
 | SE2 | Pause records with times and causes | Keep | |
-| SE3 | Away-time question: focus, break, split, ignore | Change | Asks less often |
+| SE3 | Away-time question: focus, break, split, ignore | Change | Counts up to the block's length by itself; one quiet line instead of a dialog |
 | SE4 | Starting blocks at their time | Change | In the Structured preset |
 | SE5 | Fixed blocks stopping the timer | Change | In the Structured preset; a reminder otherwise |
 | SE6 | Finish and go to the next block | Change | In the Structured preset |
@@ -153,6 +171,11 @@ Everything else in both apps is kept, merged or changed below.
 | SE16 | Suspend, Finish, Reset, Restore | Drop | See the list above |
 | SE17 | Continue Here and one running device | Keep | For a block, not a day |
 | SE18 | Keep the screen awake, full screen | Keep | |
+| SE19 | Today's focus and this block's focus, live | Keep | |
+| SE20 | Notes of parent areas shown under a block's note | Keep | In the drawer |
+| SE21 | Next block's name while one runs | Keep | In Structured, and on the Dayline |
+| SE22 | Header clock and date | Keep | In skins that show it |
+| SE23 | Pop-up news held back while a work block runs | Keep | |
 
 ### Review and Library
 
@@ -165,19 +188,25 @@ Everything else in both apps is kept, merged or changed below.
 | SV5 | Practice Pacer runs, deleting one | Keep | On the past block |
 | SV6 | Copy report, choosing its contents | Keep | Day sheet menu |
 | SV7 | Save Today, Save Reflection | Drop | See the list above |
+| SV8 | Where a completion came from: units, percent, time estimate, finished, skipped | Keep | See the blueprint, §4 |
 | SL1 | Saved Days list, filters, open a day | Change | Calendar and search |
 | SL2 | Notes: tree, move, rename, merge, tags, links, linked bar | Keep | The Notes place |
 | SL3 | Images, audio, PDFs, full view, attachment library | Keep | |
 | SL4 | Import, export, print, earlier versions, Recently deleted | Keep | |
 | SL5 | Clear Library, by kind | Keep | In Data |
+| SL6 | Choosing several notes and exporting them | Keep | |
+| SL7 | Sorting notes, resizing the list, notes not yet written | Keep | |
+| SL8 | Files: search, rename, where used, removing references, separate export and import | Keep | In Data |
+| SL9 | Reflections for past dates without study | Merge | Diary entries for any date |
 
 ### Insights, data and the app itself
 
 | ID | Feature | Verdict | In the combined app |
 |---|---|---|---|
-| SI1 | Coach, Performance, Output, Execution, Areas, Study Dynamics, Analytics Lab | Keep | Reading the new records |
+| SI1 | Coach, Performance, Output, Execution, Areas, Study Dynamics, Analytics Lab | Keep | Reading the new records; see "What Insights needs" |
 | SI2 | Practice Pacing | Keep | |
 | SI3 | Time windows, sample data | Keep | |
+| SI4 | Study streak | Merge | Beside the floor streak: any study, and floor met, stay two different counts |
 | SX1 | Google Drive and Device Folder backup, Version History | Keep | |
 | SX2 | Backup file, combine, add missing, replace, single-note restore | Keep | |
 | SX3 | Encryption password | Keep | |
@@ -188,10 +217,91 @@ Everything else in both apps is kept, merged or changed below.
 | SX8 | App sounds, device notifications | Keep | |
 | SX9 | Guide and its starter plans, legal pages | Change | Starter plans become templates |
 | SX10 | Install, offline use, safe update | Keep | |
+| SX11 | Detecting cleared browser data, emergency copies, recovery after an interrupted restore | Keep | |
+| SX12 | Data from a newer version kept aside and shown | Keep | |
+
+## What Insights needs
+
+Insights and the statistics have no buttons of their own, so they are listed by what they read. If the new records lacked any of this, the finding would disappear without an error.
+
+| Finding | App | Needs |
+|---|---|---|
+| Completion, output stability, weekly rhythm, calendar heatmap | Study Director | Progress with its source; unknown kept apart from zero |
+| Planned against tracked time | Both | Plan, focus time |
+| Schedule movement, plan kept to, start shift | Both | Original plan and the final plan |
+| Start delay, time of day, energy tide, best hour | Both | Actual start with time zone |
+| Order in the day: where it breaks down, after a strong or missed block | Study Director | Planned order, outcome |
+| Focus friction and interruptions | Study Director | Pauses, rests and away time kept apart |
+| Break discipline: accepted, returned on time, overrun | Study Director | Rests with planned length and the nudge's time |
+| Area balance, coverage gaps, areas needing attention | Both | Area with its parents, last studied |
+| Support and fixed time | Study Director | Block type |
+| Quality against completion | Study Director | Day rating |
+| Quality by area, posture, nap and hour | Ekagra Patta | Block rating, posture, nap-free |
+| Practice pace, slippage, margins, segments | Study Director | Pacer runs with units, plan and segments |
+| Study dynamics, workload and forecast | Study Director | A long run of days, unchanged by later settings |
+| Floor hit rate, floor streak, heatmap, usual range, weekday profile | Ekagra Patta | The day's locked floor, unit and round length |
+| Habit patterns | Ekagra Patta | Nap-free and cues ticked for each day |
+| Track weeks, goal and cycle summaries | Ekagra Patta | The block's own goal |
+
+Two rules follow. Spontaneous blocks have no plan, so they are left out of planned-against-actual and schedule findings, never counted as unplanned failures. And days with no plan are ordinary days, not missing ones.
+
+## Stored fields
+
+Every field either app stores for the person, and where it goes. A field missing here would be data lost in the conversion.
+
+### Study Director
+
+| Stored now | New home |
+|---|---|
+| Saved Day: `date` | day key |
+| `savedAt` `updatedAt` `sourceRevision` `recordKind` | Not carried; replaced by the record's own bookkeeping |
+| `quote` | day: the line |
+| `reflection` | note: diary |
+| `studyQuality` | day: rating |
+| `carryForwardDraft` | note: diary, under its own heading |
+| `realTimeSnapshot` | Dropped; can be worked out |
+| Schedule row: `id` `start` `duration` `name` `kind` `area` `measure` `target` | block: ID, original plan, intent, type, area, target |
+| Result: `adjustedStart` | block: plan, with `start` kept as the original |
+| `completion` `completionSource` `done` `total` | block: progress |
+| `doneFlag` `skipped` | block: outcome |
+| `actualSeconds` `actualStart` `actualEnd` | sitting |
+| `actualStartLocalMinute` `actualStartUtcOffsetMinutes` `actualStartTimeZone` | sitting: zone |
+| `pauseEvents`: `startedAt` `endedAt` `seconds` `type` | sitting: pause, rest or away segments, by type |
+| `plannedSeconds` `cueIssuedAt` | sitting: rest's planned length and nudge time |
+| `sessionCount` | sitting: kept as a note on the converted summary |
+| Practice run: `taskId` `targetMs` `unitMs` `partial` `totalUnits` `sessionTargetMs` `unitPlan` | pacerRun |
+| Note: `key` `label` `text` `links` | note, and area name where it is one |
+| Saved plan: `label` `scheduleText`, and which is default | template |
+| Preferences: `studentName` | profile |
+| `theme` `presentation` `fontScale` `practiceCueMode` `practiceTargetMs` `nudge` | setting |
+| Attachments and their references | attachment |
+
+### Ekagra Patta
+
+| Stored now | New home |
+|---|---|
+| Day: `dayMode` `floorPinned` `floorLocked` `napFree` `headline` `friction` | day |
+| Block: `goalId` `domainId` `intent` `posture` `plannedMin` `plannedStartMin` `bucket` `rating` | block |
+| `state` `kind` | Worked out; rests become sittings |
+| `startAt` `endAt` `actualMin` `source` | sitting |
+| `ref` | Dropped; nothing in the app sets it |
+| Goal: `name` `accentToken` `status` `sortOrder` `createdAt` `startDate` `targetDate` `tentative` `closedAt` | goal |
+| `pauseState`: `pausedAt` `resumeDate` `note` | goal: pause details |
+| `phases`: `focusNote` and dates | goal: phases |
+| `cycles`: `weeklyTargetDays` `weeklyTargetBlocks` and dates | goal: cycles |
+| `pattaSnapshot`: `totalMinutes` `totalBlocks` `activeDays` `peakHour` `topDomains` `reflection` | goal or cycle: closing summary, unchanged |
+| `domains`: `defaultPosture` `archived` | area, linked to the goal |
+| Event: `title` `timeMode` `startMin` `endMin` `endDate` `recurrence` `freq` `interval` `byWeekday` `until` `exDates` `externalUid` `sourceTag` | event |
+| Seasons and default rhythm: `unit` `modeCalc` `modes` `offsets` `week` | season, setting |
+| Config: `dayWindow` `dayCutoffMin` `focusMin` `restMin` `autoRest` `timerEndBehavior` `floorUnit` `defaultRhythm` `seasons` `restActivities` `restRatingPrompt` `voice` `frictionRules` | setting |
+| Current `activeGoalContextId` `activeDomainId` | setting |
+| On this device: `lastBackupAt` `intentText` `lastRestIdx` | Stay on the device; not in its backup |
+| Device: `theme` `grayscale` `textScale` `chime` `railState` `railModules` `designCraft` | setting; not in its backup, so set again by hand |
+| Notes: `scratch` `domain` `goal` `diary` | note |
 
 ## Coverage check
 
-Every control in Study Director and every action function in Ekagra Patta, by ledger row. A name missing here would be a feature missed.
+Checked by script against the code, in four parts: Study Director's named actions, its other controls, Ekagra Patta's action functions and its controls. Insights and stored data are covered by the two sections above.
 
 ### Study Director: `data-action`, `data-input`, `data-change`, `data-blur`
 
@@ -230,6 +340,33 @@ Every control in Study Director and every action function in Ekagra Patta, by le
 | SX7 | `set-presentation` `set-theme` `toggle-display-tools` `font-larger` `font-smaller` `font-reset` |
 | SX8 | `sound-mode` `test-sound` `toggle-system-alerts` `test-system-alert` |
 | SX10 | `apply-pwa-update` `check-unsupported-update` `install-notice-action` `dismiss-install-notice` |
+
+### Study Director: controls without a named action
+
+`*` stands for the rest of the name.
+
+| Row | Controls |
+|---|---|
+| Screens | `tab-*` `library-tab-*` `execute-open-plan` |
+| SP1 | "Composer" "Format" "Plan field help" |
+| SP2 | `saved-plan-*` "Save current draft" |
+| SE3 | `gap-focus-min` |
+| SE8 | `ns-*` |
+| SE9 | "Format examples" |
+| SE15 | `pn-extra` |
+| SV1 | "Execution details" |
+| SV4 | "* out of 5" "Clear study quality rating" |
+| SL2 | `library-note-add` `library-notes-info` `library-notes-search` |
+| SL4 | `library-note-import*` `library-notes-trash-toggle` |
+| SL5 | `library-clear-*` |
+| SL6 | `library-note-select*` `library-note-export` |
+| SL7 | `library-notes-sort` |
+| SL8 | `attachment-*` "Files" |
+| SL9 | `library-diary-add` |
+| SX1 | "Advanced" |
+| SX6 | `first-start-*` |
+
+Six folding headings have no name in the code: Adjust Plan (SE12, SE13), Today's Blocks (SV1), Unfinished Note (SE14), Diary (SL9), Backup model (SX1) and Saved plans (SP2).
 
 ### Ekagra Patta: exported functions of `13a` to `13e`
 
@@ -292,4 +429,67 @@ Every control in Study Director and every action function in Ekagra Patta, by le
 
 Shared plumbing with no feature of its own: `getOpenModal` `openModal` `closeModal` `hasPendingRemoteSync` `clearPendingRemoteSync` `flushPendingRemoteSync` `maybeApplyRemoteSync` `swapListItem` `toggleSettingsAccordion` `startSettingsRowEdit` `cancelSettingsRowEdit` `deleteSettingsRowAndFocus` `focusMovedRowControl`.
 
-Features with no control of their own (energy tide, streaks, restoring the timer, the Insights cards) and Ekagra Patta's timer commands in `07-timer.ts` were checked by reading, not by name.
+### Ekagra Patta: controls on the page
+
+| Row | Controls |
+|---|---|
+| Screens | `nav-tab-*` `btn-close-*` `plan-live-pill` `insights-live-pill` `btn-dayline-open-plan` |
+| EP1 | `btn-plan-prev` `btn-plan-today` `btn-plan-next` `btn-plan-month` `btn-plan-week` `btn-plan-tools` |
+| EP2 | `plan-studio-window` `btn-plan-studio-*` |
+| EP3 | `btn-plan-horizon-toggle` |
+| EP4 | `plan-evt-*` `btn-plan-evt-*` |
+| EP6 | `btn-plan-ics-*` `input-plan-ics-file` |
+| EP7 | `plan-sk-*` `btn-plan-sk-*` `dl-*` `btn-dl-*` `btn-dayline-plan` |
+| EP13 | `input-day-headline` |
+| EF1 | `btn-start-pause` `btn-focus-done` `btn-rest-start-pause` `btn-rest-done` |
+| EF2 | `btn-reset` `btn-rest-reset` |
+| EF3 | `btn-toggle-intervals` `btn-focus-dec` `input-focus-min` `btn-focus-inc` `btn-rest-dec` `input-rest-min` `btn-rest-inc` `btn-nudge-*` `btn-rest-nudge-*` |
+| EF4 | `btn-end-*` `chk-auto-rest` |
+| EF8 | `btn-take-rest` `btn-back-to-focus` |
+| EF9 | `btn-toggle-rest-list` `btn-shuffle-rest` `btn-stage-edit-rituals` `chk-rest-done` `btn-toggle-settings-rituals` `btn-rituals-*` `settings-ritual-*` |
+| EF10 | `chk-rest-rating-prompt` |
+| EF11 | `btn-focus-mode` |
+| EF12 | `btn-dayline-stream` `btn-dayline-list` `btn-dayline-window` `btn-dayline-legend` |
+| EF13 | `btn-floor-reset-today` `btn-floor-dec` `btn-floor-inc` |
+| EF15 | `btn-open-recovery` `input-recovery-intent` `btn-launch-*` |
+| EF16 | `btn-open-manual-log` `ml-*` `btn-ml-*` |
+| EF17 | `input-intent` `btn-stage-edit-domains` |
+| EG1 | `btn-manage-goals` `btn-gm-new` `gm-new-*` `btn-gm-create-*` `gm-edit-*` `btn-gm-save` |
+| EG2 | `btn-gm-activate` `btn-gm-companion` |
+| EG3 | `btn-gm-plan` `btn-gm-archive` `btn-gm-restore` `btn-gm-delete` |
+| EG4 | `btn-gm-pause*` `gm-pause-*` `btn-gm-open-last-note` |
+| EG5 | `btn-gm-phase-*` `gm-phase-*` |
+| EG6 | `btn-gm-cycle-*` `gm-cycle-*` |
+| EG7 | `btn-gm-complete*` `gm-complete-*` `btn-gm-view-*` |
+| EG9 | `gm-add-domain-input` `btn-gm-add-*` |
+| ER1 | `btn-open-floor-rhythm` `btn-floor-unit-*` `btn-mode-calc-*` |
+| ER2 | `btn-reset-week-rhythm` |
+| ER3 | `btn-season-*` `season-*` `chk-season-custom-week` `btn-toggle-settings-seasons` `btn-plan-tools-season` `btn-plan-horizon-season` |
+| ER4 | `settings-day-*` |
+| ET1 | `btn-posture-*` |
+| ET2 | `btn-toggle-nap` `btn-toggle-groggy` |
+| ET3 | `btn-friction-toggle` `btn-toggle-settings-cues` `btn-cues-*` `settings-cue-*` |
+| ET4 | `btn-rail-*` `chk-mod-*` |
+| ET5 | `btn-voice-*` |
+| ET6 | `btn-theme` `btn-grayscale` |
+| ET7 | `btn-text-scale-*` |
+| EN1 | `btn-open-notes` `tab-notes-*` `btn-notes-jump-active` `notes-domain-select` `notes-textarea` |
+| EN2 | `btn-notes-diary-*` `notes-diary-date` |
+| EN3 | `btn-notes-stamp` `btn-notes-move` |
+| EN4 | `btn-notes-export-*` |
+| EN5 | `btn-notes-search` `notes-search-input` |
+| EI1 | `ins-dom-scope-*` |
+| EI2 | `ins-heat-*` |
+| EI4 | `ins-rhy-*` |
+| EI15 | `btn-ins-open-plan` |
+| EX1 | `btn-export-csv` |
+| EX2 | `btn-open-data` `btn-export` `btn-import` `btn-copy-json` `btn-paste-*` `input-paste-backup` `input-import-file` |
+| EX3 | `btn-sound` |
+| EX5 | `btn-install-pwa` `btn-pwa-update` |
+| EX7 | `btn-open-settings` `btn-open-guide` `tab-settings-*` |
+
+Another 41 have no name in the code because they are choices inside these: day modes to stamp (EP12), horizon months (EP3), weekdays to repeat on (EP5), block lengths (EP7), Insights ranges (EI15), accents (EG8), recovery steps (EF15), day presets (ER4), and atmosphere and veil (EF11).
+
+### What this check cannot show
+
+It proves that every control, action, stored field and Insights input found in the code has a place. It does not prove that the new version behaves the same. Each step of the build has to test that, row by row.
