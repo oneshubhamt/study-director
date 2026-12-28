@@ -9,6 +9,7 @@ Start here. Read the page for the area you are changing; the code is the final a
 | [backlog.md](backlog.md) | Open work, decisions to make, and what has not been checked yet |
 | [test-programme.md](test-programme.md) | The test suite programme: full plan, rules and status (deleted when it ends) |
 | [history.md](history.md) | A short record of past work and dropped ideas |
+| [evolution/](evolution/README.md) | The plan for combining Study Director with Ekagra Patta, and its feature ledger. Not started: waits for the TypeScript conversion |
 
 **Areas**
 
